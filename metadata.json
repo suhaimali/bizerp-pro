@@ -1,0 +1,6 @@
+{
+  "name": "BizERP Pro - Business ERP & Accounting Management",
+  "description": "Complete professional business ERP, GST billing, inventory, customer/supplier ledger, financial accounting and reporting system for SMEs and retail.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
