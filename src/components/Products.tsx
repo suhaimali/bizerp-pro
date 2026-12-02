@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../services/api';
-import { Product } from '../types';
+import { Product, Settings } from '../types';
 import { Plus, Search, AlertTriangle, Trash2, Edit2, Download, X, PlusCircle, MinusCircle, RotateCcw, FileDown } from 'lucide-react';
 import { useUI } from './ToastContext';
 import PageLoader from './PageLoader';
@@ -9,16 +9,17 @@ import { exportTablePdf, pdfMoney } from '../utils/exportPdf';
 import { formatINR } from '../utils/format';
 import TablePagination, { usePagination } from './TablePagination';
 
-const initialForm = () => ({
+const initialForm = (defaultGst = 18) => ({
   name: '', code: 'PRD-' + Math.floor(1000 + Math.random() * 9000), barcode: '',
   category: 'Electronics', brand: 'Generic', description: '', purchasePrice: 100,
   sellingPrice: 150, wholesalePrice: 130, unit: 'Pcs', openingStock: 10,
-  currentStock: 10, minimumStock: 5, gstRate: 18, hsnCode: '8517'
+  currentStock: 10, minimumStock: 5, gstRate: defaultGst, hsnCode: defaultGst > 0 ? '8517' : ''
 });
 
 export default function Products() {
   const { notify, confirmAction } = useUI();
   const [products, setProducts] = useState<Product[]>([]);
+  const [settings, setSettings] = useState<Settings | null>(null);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -29,14 +30,22 @@ export default function Products() {
   const [sortBy, setSortBy] = useState<'name_asc' | 'stock_asc' | 'price_desc' | 'price_asc'>('name_asc');
   const [formData, setFormData] = useState(initialForm());
 
+  const defaultGst = settings?.gstEnabled === false ? 0 : 18;
+
   const loadProducts = () => {
     setLoading(true);
-    api.getProducts().then(setProducts).catch((err) => notify(err.message || 'Load failed', 'error')).finally(() => setLoading(false));
+    Promise.all([api.getProducts(), api.getSettings().catch(() => null)])
+      .then(([p, st]) => {
+        setProducts(p);
+        if (st) setSettings(st);
+      })
+      .catch((err) => notify(err.message || 'Load failed', 'error'))
+      .finally(() => setLoading(false));
   };
 
   useEffect(() => { loadProducts(); }, []);
 
-  const openCreate = () => { setEditingId(null); setFormData(initialForm()); setShowModal(true); };
+  const openCreate = () => { setEditingId(null); setFormData(initialForm(defaultGst)); setShowModal(true); };
   const openEdit = (p: Product) => {
     setEditingId(p._id);
     setFormData({
@@ -260,23 +269,23 @@ export default function Products() {
             </div>
             <form onSubmit={handleSubmit} className="p-5 space-y-3.5 overflow-y-auto">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Product Name *</label><input type="text" required value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">SKU Code *</label><input type="text" required value={formData.code} onChange={(e) => setFormData({ ...formData, code: e.target.value })} className="input-light font-mono" /></div>
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">Product Name *</label><input type="text" required value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} placeholder="e.g. Wireless Bluetooth Keyboard" className="input-light" /></div>
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">SKU Code *</label><input type="text" required value={formData.code} onChange={(e) => setFormData({ ...formData, code: e.target.value.toUpperCase() })} placeholder="e.g. PRD-011" className="input-light font-mono uppercase" /></div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Category *</label><input type="text" required value={formData.category} onChange={(e) => setFormData({ ...formData, category: e.target.value })} className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Brand</label><input type="text" value={formData.brand} onChange={(e) => setFormData({ ...formData, brand: e.target.value })} className="input-light" /></div>
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">Category *</label><input type="text" required value={formData.category} onChange={(e) => setFormData({ ...formData, category: e.target.value })} placeholder="e.g. Electronics" className="input-light" /></div>
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">Brand</label><input type="text" value={formData.brand} onChange={(e) => setFormData({ ...formData, brand: e.target.value })} placeholder="e.g. Dell, HP, Samsung" className="input-light" /></div>
                 <div><label className="block text-xs font-bold text-slate-600 mb-1">Unit</label><select value={formData.unit} onChange={(e) => setFormData({ ...formData, unit: e.target.value })} className="input-light"><option value="Pcs">Pcs</option><option value="Kg">Kg</option><option value="Boxes">Boxes</option><option value="Litres">Litres</option><option value="Meters">Meters</option></select></div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Purchase (₹) *</label><input type="number" min={0} required value={formData.purchasePrice} onChange={(e) => setFormData({ ...formData, purchasePrice: Number(e.target.value) })} className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Selling (₹) *</label><input type="number" min={0} required value={formData.sellingPrice} onChange={(e) => setFormData({ ...formData, sellingPrice: Number(e.target.value) })} className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">GST %</label><select value={formData.gstRate} onChange={(e) => setFormData({ ...formData, gstRate: Number(e.target.value) })} className="input-light"><option value={0}>0%</option><option value={5}>5%</option><option value={12}>12%</option><option value={18}>18%</option><option value={28}>28%</option></select></div>
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">Purchase (₹) *</label><input type="number" min={0} required value={formData.purchasePrice} onChange={(e) => setFormData({ ...formData, purchasePrice: Number(e.target.value) })} placeholder="e.g. 800" className="input-light" /></div>
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">Selling (₹) *</label><input type="number" min={0} required value={formData.sellingPrice} onChange={(e) => setFormData({ ...formData, sellingPrice: Number(e.target.value) })} placeholder="e.g. 1299" className="input-light" /></div>
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">GST % <span className="text-slate-400 font-medium">(Optional)</span></label><select value={formData.gstRate} onChange={(e) => setFormData({ ...formData, gstRate: Number(e.target.value) })} className="input-light"><option value={0}>0% (No GST / Exempt)</option><option value={5}>5%</option><option value={12}>12%</option><option value={18}>18%</option><option value={28}>28%</option></select></div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">{editingId ? 'Current Stock' : 'Opening Stock'}</label><input type="number" min={0} value={editingId ? formData.currentStock : formData.openingStock} onChange={(e) => editingId ? setFormData({ ...formData, currentStock: Number(e.target.value) }) : setFormData({ ...formData, openingStock: Number(e.target.value), currentStock: Number(e.target.value) })} className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Min Alert</label><input type="number" min={0} value={formData.minimumStock} onChange={(e) => setFormData({ ...formData, minimumStock: Number(e.target.value) })} className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">HSN Code</label><input type="text" value={formData.hsnCode} onChange={(e) => setFormData({ ...formData, hsnCode: e.target.value })} className="input-light font-mono" /></div>
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">{editingId ? 'Current Stock' : 'Opening Stock'}</label><input type="number" min={0} value={editingId ? formData.currentStock : formData.openingStock} onChange={(e) => editingId ? setFormData({ ...formData, currentStock: Number(e.target.value) }) : setFormData({ ...formData, openingStock: Number(e.target.value), currentStock: Number(e.target.value) })} placeholder="e.g. 50" className="input-light" /></div>
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">Min Alert</label><input type="number" min={0} value={formData.minimumStock} onChange={(e) => setFormData({ ...formData, minimumStock: Number(e.target.value) })} placeholder="e.g. 10" className="input-light" /></div>
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">HSN Code</label><input type="text" value={formData.hsnCode} onChange={(e) => setFormData({ ...formData, hsnCode: e.target.value })} placeholder="e.g. 8471" className="input-light font-mono" /></div>
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg text-xs font-bold">Cancel</button>

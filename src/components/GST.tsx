@@ -178,6 +178,13 @@ export default function GST() {
 
   return (
     <div className="p-3 sm:p-4 lg:p-5 space-y-3.5 w-full">
+      {settings?.gstEnabled === false && (
+        <div className="px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-200/80 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
+          <span>
+            <strong>Non-GST Mode Active:</strong> GST billing is currently off by default in Business Settings. Invoices with <strong>With GST</strong> enabled still appear here automatically.
+          </span>
+        </div>
+      )}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="erp-card px-4 py-3"><p className="text-[11px] font-bold text-slate-500">Taxable Turnover</p><p className="text-lg sm:text-xl font-black text-slate-900 mt-0.5">{formatINR(totalTaxableSales)}</p></div>
         <div className="erp-card px-4 py-3"><p className="text-[11px] font-bold text-slate-500">Output Tax (Sales)</p><p className="text-lg sm:text-xl font-black text-indigo-700 mt-0.5">{formatINR(totalOutputTax)}</p></div>
@@ -271,7 +278,14 @@ export default function GST() {
               <tbody className="divide-y divide-slate-100">
                 {salesPage.paginatedItems.length > 0 ? salesPage.paginatedItems.map((s) => (
                   <tr key={s._id} className="hover:bg-slate-50/80">
-                    <td className="py-2.5 px-4 font-bold text-indigo-600">{s.invoiceNumber}</td>
+                    <td className="py-2.5 px-4 font-bold text-indigo-600">
+                      {s.invoiceNumber}
+                      {(s.gstEnabled === false || s.totalTax === 0) && (
+                        <span className="ml-1.5 px-1.5 py-0.2 rounded bg-slate-100 text-slate-500 text-[9.5px] font-bold">
+                          Non-GST
+                        </span>
+                      )}
+                    </td>
                     <td className="py-2.5 px-3"><span className="font-semibold text-slate-800 block">{s.customerName}</span><span className="text-[10px] font-mono text-slate-400">{s.customerGstin || 'Unregistered'}</span></td>
                     <td className="py-2.5 px-3 text-right">{formatINR(s.subtotal)}</td>
                     <td className="py-2.5 px-3 text-right">{formatINR(s.cgstTotal)}</td>
@@ -291,7 +305,14 @@ export default function GST() {
               <tbody className="divide-y divide-slate-100">
                 {purchasesPage.paginatedItems.length > 0 ? purchasesPage.paginatedItems.map((p) => (
                   <tr key={p._id} className="hover:bg-slate-50/80">
-                    <td className="py-2.5 px-4 font-bold text-violet-600">{p.purchaseInvoiceNumber}</td>
+                    <td className="py-2.5 px-4 font-bold text-violet-600">
+                      {p.purchaseInvoiceNumber}
+                      {(p.gstEnabled === false || p.totalTax === 0) && (
+                        <span className="ml-1.5 px-1.5 py-0.2 rounded bg-slate-100 text-slate-500 text-[9.5px] font-bold">
+                          Non-GST
+                        </span>
+                      )}
+                    </td>
                     <td className="py-2.5 px-3 font-semibold text-slate-800">{p.supplierName}</td>
                     <td className="py-2.5 px-3 text-slate-500">{formatDate(p.purchaseDate)}</td>
                     <td className="py-2.5 px-3 text-right">{formatINR(p.subtotal)}</td>
@@ -322,20 +343,20 @@ export default function GST() {
               <button onClick={() => setShowModal(false)} className="p-1 text-slate-400 hover:text-slate-700"><X className="w-4 h-4" /></button>
             </div>
             <form onSubmit={handleSave} className="p-5 space-y-3.5">
-              <div className="grid grid-cols-2 gap-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div><label className="block text-xs font-bold text-slate-600 mb-1">Return Type</label><select value={form.returnType} onChange={(e) => setForm({ ...form, returnType: e.target.value as any })} className="input-light"><option value="GSTR-1">GSTR-1</option><option value="GSTR-3B">GSTR-3B</option><option value="GSTR-9">GSTR-9</option></select></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Period *</label><input type="text" required value={form.period} onChange={(e) => setForm({ ...form, period: e.target.value })} className="input-light" /></div>
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">Period *</label><input type="text" required value={form.period} onChange={(e) => setForm({ ...form, period: e.target.value })} placeholder="e.g. Dec 2026" className="input-light" /></div>
               </div>
-              <div className="grid grid-cols-3 gap-3">
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Taxable (₹)</label><input type="number" step="0.01" value={form.taxableValue} onChange={(e) => setForm({ ...form, taxableValue: Number(e.target.value) })} className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Output (₹)</label><input type="number" step="0.01" value={form.outputTax} onChange={(e) => setForm({ ...form, outputTax: Number(e.target.value) })} className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">ITC (₹)</label><input type="number" step="0.01" value={form.inputTaxCredit} onChange={(e) => setForm({ ...form, inputTaxCredit: Number(e.target.value) })} className="input-light" /></div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">Taxable (₹)</label><input type="number" step="0.01" value={form.taxableValue} onChange={(e) => setForm({ ...form, taxableValue: Number(e.target.value) })} placeholder="0.00" className="input-light" /></div>
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">Output (₹)</label><input type="number" step="0.01" value={form.outputTax} onChange={(e) => setForm({ ...form, outputTax: Number(e.target.value) })} placeholder="0.00" className="input-light" /></div>
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">ITC (₹)</label><input type="number" step="0.01" value={form.inputTaxCredit} onChange={(e) => setForm({ ...form, inputTaxCredit: Number(e.target.value) })} placeholder="0.00" className="input-light" /></div>
               </div>
-              <div className="grid grid-cols-2 gap-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div><label className="block text-xs font-bold text-slate-600 mb-1">Status</label><select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as any })} className="input-light"><option value="Pending">Pending</option><option value="Filed">Filed</option><option value="Paid">Paid</option></select></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">ARN Number</label><input type="text" value={form.arnNumber} onChange={(e) => setForm({ ...form, arnNumber: e.target.value })} className="input-light font-mono" /></div>
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">ARN Number</label><input type="text" value={form.arnNumber} onChange={(e) => setForm({ ...form, arnNumber: e.target.value.toUpperCase() })} placeholder="e.g. AA2712260991234" className="input-light font-mono uppercase" /></div>
               </div>
-              <div><label className="block text-xs font-bold text-slate-600 mb-1">Notes</label><textarea rows={2} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} className="input-light" /></div>
+              <div><label className="block text-xs font-bold text-slate-600 mb-1">Notes</label><textarea rows={2} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="e.g. Filed on GST portal via HDFC NetBanking" className="input-light" /></div>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg text-xs font-bold">Cancel</button>
                 <button type="submit" className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold">{editing ? 'Update' : 'Save Return'}</button>

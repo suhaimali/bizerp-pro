@@ -295,7 +295,7 @@ export default function BankAccounts() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">Account Name *</label>
-                  <input type="text" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input-light" placeholder="ICICI Business Account" />
+                  <input type="text" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input-light" placeholder="e.g. ICICI Business Account" />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">Account Type</label>
@@ -310,21 +310,21 @@ export default function BankAccounts() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">Account / UPI Number</label>
-                  <input type="text" value={form.accountNumber} onChange={(e) => setForm({ ...form, accountNumber: e.target.value })} className="input-light font-mono" />
+                  <input type="text" value={form.accountNumber} onChange={(e) => setForm({ ...form, accountNumber: e.target.value })} className="input-light font-mono" placeholder={form.accountType === 'UPI' ? 'e.g. business@okhdfcbank' : 'e.g. 50200012345678'} />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Balance (₹) *</label>
-                  <input type="number" required value={form.balance} onChange={(e) => setForm({ ...form, balance: Number(e.target.value) })} className="input-light" />
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Opening / Current Balance (₹) *</label>
+                  <input type="number" required value={form.balance} onChange={(e) => setForm({ ...form, balance: Number(e.target.value) })} className="input-light" placeholder="e.g. 50000" />
                 </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">Bank Name</label>
-                  <input type="text" value={form.bankName} onChange={(e) => setForm({ ...form, bankName: e.target.value })} className="input-light" />
+                  <input type="text" value={form.bankName} onChange={(e) => setForm({ ...form, bankName: e.target.value })} className="input-light" placeholder="e.g. HDFC Bank, ICICI Bank" />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">IFSC Code</label>
-                  <input type="text" value={form.ifscCode} onChange={(e) => setForm({ ...form, ifscCode: e.target.value })} className="input-light font-mono" />
+                  <input type="text" value={form.ifscCode} onChange={(e) => setForm({ ...form, ifscCode: e.target.value.toUpperCase() })} className="input-light font-mono uppercase" placeholder="e.g. HDFC0001234" />
                 </div>
               </div>
               <div className="flex justify-end gap-2 pt-2">

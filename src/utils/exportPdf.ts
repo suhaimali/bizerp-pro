@@ -1,7 +1,19 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { DashboardStats, Payment, Purchase, Salary, Sale, Settings, Vehicle } from '../types';
+import {
+  AttendanceRecord,
+  DashboardStats,
+  Employee,
+  MonthlyAttendanceSummaryRow,
+  Payment,
+  Purchase,
+  Salary,
+  Sale,
+  Settings,
+  Vehicle
+} from '../types';
 import { formatDate } from './format';
+import { STATUS_META, formatHours, getDayOfWeek, getDaysInMonth, WEEKDAY_LABELS } from './attendanceCalc';
 
 const DEFAULT_COMPANY = {
   businessName: 'My Enterprise India Pvt Ltd',
@@ -29,10 +41,12 @@ export function pdfMoney(value: number | string | null | undefined, withDecimals
 }
 
 function resolveCompany(settings?: Partial<Settings> | null) {
+  const gstEnabled = settings?.gstEnabled !== false;
   return {
     businessName: settings?.businessName || DEFAULT_COMPANY.businessName,
     tagline: settings?.tagline || DEFAULT_COMPANY.tagline,
-    gstin: settings?.gstin || DEFAULT_COMPANY.gstin,
+    gstin: settings ? (settings.gstin || '') : DEFAULT_COMPANY.gstin,
+    gstEnabled,
     phone: settings?.phone || DEFAULT_COMPANY.phone,
     email: settings?.email || DEFAULT_COMPANY.email,
     address: settings?.address || DEFAULT_COMPANY.address,
@@ -64,7 +78,8 @@ function drawSimpleHeader(
   doc.setTextColor(100, 116, 139);
   const addrLine = [co.address, co.state, co.pinCode].filter(Boolean).join(', ');
   doc.text(addrLine, margin, 21.5);
-  doc.text(`GSTIN: ${co.gstin}   |   ${co.phone}   |   ${co.email}`, margin, 26);
+  const metaParts = [co.gstEnabled && co.gstin.trim() ? `GSTIN: ${co.gstin.trim()}` : null, co.phone, co.email].filter(Boolean);
+  doc.text(metaParts.join('   |   '), margin, 26);
 
   // Document Title & Meta (Right)
   doc.setFont('helvetica', 'bold');
@@ -228,10 +243,13 @@ export function exportInvoicePdf(sale: Sale, settings?: Partial<Settings> | null
   const pageW = doc.internal.pageSize.getWidth();
   const margin = 12;
   const co = resolveCompany(settings);
+  const isGstSale =
+    sale.gstEnabled ??
+    (sale.totalTax > 0 || (sale.cgstTotal || 0) > 0 || (sale.sgstTotal || 0) > 0 || (sale.igstTotal || 0) > 0);
 
   let y = drawSimpleHeader(
     doc,
-    'TAX INVOICE',
+    isGstSale ? 'TAX INVOICE' : 'SALES BILL',
     [
       `Invoice #: ${sale.invoiceNumber}`,
       `Date: ${formatDate(sale.invoiceDate)}   |   Status: ${sale.paymentStatus}`
@@ -259,24 +277,44 @@ export function exportInvoicePdf(sale: Sale, settings?: Partial<Settings> | null
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(100, 116, 139);
-  doc.text(`GSTIN: ${sale.customerGstin || 'Unregistered'}`, margin + 4, y + 15.5);
+  const partySubline = sale.customerGstin
+    ? `GSTIN: ${sale.customerGstin}`
+    : isGstSale
+    ? 'GSTIN: Unregistered'
+    : 'Bill Type: Non-GST (Tax Exempt)';
+  doc.text(partySubline, margin + 4, y + 15.5);
   doc.text(`Status: ${sale.paymentStatus}`, pageW - margin - 4, y + 15.5, { align: 'right' });
 
   y += 24;
 
   autoTable(doc, {
     startY: y,
-    head: [['#', 'Item Description', 'HSN', 'Qty', 'Rate', 'Disc.', 'GST', 'Amount']],
-    body: sale.items.map((it, i) => [
-      String(i + 1),
-      it.itemName,
-      it.hsnCode || '—',
-      `${it.quantity} ${it.unit || ''}`.trim(),
-      pdfMoney(it.price),
-      it.discount ? pdfMoney(it.discount) : '—',
-      `${it.gstRate}%`,
-      pdfMoney(it.totalAmount)
-    ]),
+    head: [
+      isGstSale
+        ? ['#', 'Item Description', 'HSN', 'Qty', 'Rate', 'Disc.', 'GST', 'Amount']
+        : ['#', 'Item Description', 'Qty', 'Rate', 'Disc.', 'Amount']
+    ],
+    body: sale.items.map((it, i) =>
+      isGstSale
+        ? [
+            String(i + 1),
+            it.itemName,
+            it.hsnCode || '—',
+            `${it.quantity} ${it.unit || ''}`.trim(),
+            pdfMoney(it.price),
+            it.discount ? pdfMoney(it.discount) : '—',
+            `${it.gstRate}%`,
+            pdfMoney(it.totalAmount)
+          ]
+        : [
+            String(i + 1),
+            it.itemName,
+            `${it.quantity} ${it.unit || ''}`.trim(),
+            pdfMoney(it.price),
+            it.discount ? pdfMoney(it.discount) : '—',
+            pdfMoney(it.totalAmount)
+          ]
+    ),
     theme: 'grid',
     margin: { left: margin, right: margin },
     styles: {
@@ -293,14 +331,22 @@ export function exportInvoicePdf(sale: Sale, settings?: Partial<Settings> | null
       fontStyle: 'bold',
       fontSize: 8
     },
-    columnStyles: {
-      0: { halign: 'center', cellWidth: 9 },
-      3: { halign: 'right' },
-      4: { halign: 'right' },
-      5: { halign: 'right' },
-      6: { halign: 'center', cellWidth: 14 },
-      7: { halign: 'right', fontStyle: 'bold' }
-    }
+    columnStyles: isGstSale
+      ? {
+          0: { halign: 'center', cellWidth: 9 },
+          3: { halign: 'right' },
+          4: { halign: 'right' },
+          5: { halign: 'right' },
+          6: { halign: 'center', cellWidth: 14 },
+          7: { halign: 'right', fontStyle: 'bold' }
+        }
+      : {
+          0: { halign: 'center', cellWidth: 9 },
+          2: { halign: 'right' },
+          3: { halign: 'right' },
+          4: { halign: 'right' },
+          5: { halign: 'right', fontStyle: 'bold' }
+        }
   });
 
   y = getLastTableY(doc, y + 30) + 6;
@@ -308,14 +354,22 @@ export function exportInvoicePdf(sale: Sale, settings?: Partial<Settings> | null
   // Totals Summary Box (Right)
   const boxW = 78;
   const boxX = pageW - margin - boxW;
-  const summaryRows: Array<[string, string, boolean?]> = [
-    ['Taxable Subtotal', pdfMoney(sale.subtotal)],
-    ['CGST', pdfMoney(sale.cgstTotal || sale.totalTax / 2)],
-    ['SGST', pdfMoney(sale.sgstTotal || sale.totalTax / 2)],
-    ['Grand Total', pdfMoney(sale.grandTotal), true],
-    ['Amount Paid', pdfMoney(sale.amountPaid)],
-    ['Balance Due', pdfMoney(sale.balanceDue), true]
-  ];
+  const summaryRows: Array<[string, string, boolean?]> = isGstSale
+    ? [
+        ['Taxable Subtotal', pdfMoney(sale.subtotal)],
+        ['CGST', pdfMoney(sale.cgstTotal || sale.totalTax / 2)],
+        ['SGST', pdfMoney(sale.sgstTotal || sale.totalTax / 2)],
+        ['Grand Total', pdfMoney(sale.grandTotal), true],
+        ['Amount Paid', pdfMoney(sale.amountPaid)],
+        ['Balance Due', pdfMoney(sale.balanceDue), true]
+      ]
+    : [
+        ['Subtotal', pdfMoney(sale.subtotal)],
+        ...(sale.totalDiscount > 0 ? [['Discount', `-${pdfMoney(sale.totalDiscount)}`] as [string, string]] : []),
+        ['Grand Total', pdfMoney(sale.grandTotal), true],
+        ['Amount Paid', pdfMoney(sale.amountPaid)],
+        ['Balance Due', pdfMoney(sale.balanceDue), true]
+      ];
 
   // Notes on left if present
   if (sale.notes) {
@@ -362,6 +416,7 @@ export function exportPurchasePdf(purchase: Purchase, settings?: Partial<Setting
   const pageW = doc.internal.pageSize.getWidth();
   const margin = 12;
   const co = resolveCompany(settings);
+  const isGstPurchase = purchase.gstEnabled ?? purchase.totalTax > 0;
 
   let y = drawSimpleHeader(
     doc,
@@ -392,15 +447,25 @@ export function exportPurchasePdf(purchase: Purchase, settings?: Partial<Setting
 
   autoTable(doc, {
     startY: y,
-    head: [['#', 'Product', 'Qty', 'Purchase Rate', 'GST', 'Total']],
-    body: purchase.items.map((it, i) => [
-      String(i + 1),
-      it.itemName,
-      String(it.quantity),
-      pdfMoney(it.purchaseRate),
-      `${it.gstRate}%`,
-      pdfMoney(it.totalAmount)
-    ]),
+    head: [isGstPurchase ? ['#', 'Product', 'Qty', 'Purchase Rate', 'GST', 'Total'] : ['#', 'Product', 'Qty', 'Purchase Rate', 'Total']],
+    body: purchase.items.map((it, i) =>
+      isGstPurchase
+        ? [
+            String(i + 1),
+            it.itemName,
+            String(it.quantity),
+            pdfMoney(it.purchaseRate),
+            `${it.gstRate}%`,
+            pdfMoney(it.totalAmount)
+          ]
+        : [
+            String(i + 1),
+            it.itemName,
+            String(it.quantity),
+            pdfMoney(it.purchaseRate),
+            pdfMoney(it.totalAmount)
+          ]
+    ),
     theme: 'grid',
     margin: { left: margin, right: margin },
     styles: {
@@ -412,13 +477,20 @@ export function exportPurchasePdf(purchase: Purchase, settings?: Partial<Setting
       lineWidth: 0.25
     },
     headStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: 'bold', fontSize: 8 },
-    columnStyles: {
-      0: { halign: 'center', cellWidth: 10 },
-      2: { halign: 'right' },
-      3: { halign: 'right' },
-      4: { halign: 'center', cellWidth: 16 },
-      5: { halign: 'right', fontStyle: 'bold' }
-    }
+    columnStyles: isGstPurchase
+      ? {
+          0: { halign: 'center', cellWidth: 10 },
+          2: { halign: 'right' },
+          3: { halign: 'right' },
+          4: { halign: 'center', cellWidth: 16 },
+          5: { halign: 'right', fontStyle: 'bold' }
+        }
+      : {
+          0: { halign: 'center', cellWidth: 10 },
+          2: { halign: 'right' },
+          3: { halign: 'right' },
+          4: { halign: 'right', fontStyle: 'bold' }
+        }
   });
 
   y = getLastTableY(doc, y + 30) + 6;
@@ -426,7 +498,7 @@ export function exportPurchasePdf(purchase: Purchase, settings?: Partial<Setting
   const boxX = pageW - margin - boxW;
   const totals: Array<[string, string, boolean?]> = [
     ['Subtotal', pdfMoney(purchase.subtotal)],
-    ['Input GST (ITC)', pdfMoney(purchase.totalTax)],
+    ...(isGstPurchase ? [['Input GST (ITC)', pdfMoney(purchase.totalTax)] as [string, string]] : []),
     ...(purchase.additionalCharges ? [['Additional Charges', pdfMoney(purchase.additionalCharges)] as [string, string]] : []),
     ['Grand Total', pdfMoney(purchase.grandTotal), true],
     ['Amount Paid', pdfMoney(purchase.amountPaid)],
@@ -533,17 +605,27 @@ export function exportPayslipPdf(salary: Salary, settings?: Partial<Settings> | 
     settings
   );
 
+  const bodyRows: Array<[string, string]> = [
+    ['Employee Name', salary.employeeName],
+    ['Pay Month', salary.month],
+    ['Basic Salary', pdfMoney(salary.basicSalary)],
+    ['Allowances (+)', pdfMoney(salary.allowances)],
+    ['Deductions (-)', pdfMoney(salary.deductions)]
+  ];
+  if (salary.attendanceSynced || salary.workingDays) {
+    bodyRows.push(
+      ['Working Days / Present', `${salary.workingDays ?? '-'} days  /  ${salary.presentDays ?? 0} present`],
+      ['Paid Leave / Half Days / Late', `${salary.paidLeaveDays ?? 0} LV  /  ${salary.halfDays ?? 0} HD  /  ${salary.lateDays ?? 0} Late`],
+      ['LOP Days / LOP Deduction', `${salary.lopDays ?? 0} days  (${pdfMoney(salary.lopDeduction || 0)})`],
+      ['Approved Overtime / OT Pay', `${salary.overtimeHours ?? 0} hrs  (+${pdfMoney(salary.overtimePay || 0)})`]
+    );
+  }
+  bodyRows.push(['Payment Status', salary.status]);
+
   autoTable(doc, {
     startY: y,
-    head: [['Component', 'Amount']],
-    body: [
-      ['Employee Name', salary.employeeName],
-      ['Pay Month', salary.month],
-      ['Basic Salary', pdfMoney(salary.basicSalary)],
-      ['Allowances (+)', pdfMoney(salary.allowances)],
-      ['Deductions (-)', pdfMoney(salary.deductions)],
-      ['Payment Status', salary.status]
-    ],
+    head: [['Component', 'Amount / Details']],
+    body: bodyRows,
     theme: 'grid',
     margin: { left: margin, right: margin },
     styles: {
@@ -761,4 +843,174 @@ export function exportVehiclePdf(vehicle: Vehicle, settings?: Partial<Settings> 
 
   drawFooters(doc, `${co.businessName}  •  Vehicle Profile (${vehicle.registrationNumber})`);
   doc.save(`vehicle-${vehicle.registrationNumber.replace(/[^A-Z0-9-]/gi, '_')}.pdf`);
+}
+
+/* ============================================================
+ * 8. MONTHLY ATTENDANCE MUSTER ROLL PDF (Landscape A4)
+ * ============================================================ */
+export function exportMusterRollPdf(params: {
+  month: string;
+  summaries: MonthlyAttendanceSummaryRow[];
+  records: AttendanceRecord[];
+  settings?: Partial<Settings> | null;
+}) {
+  const { month, summaries, records, settings } = params;
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  const co = resolveCompany(settings);
+  const days = getDaysInMonth(month);
+
+  let y = drawSimpleHeader(
+    doc,
+    'MONTHLY ATTENDANCE MUSTER ROLL',
+    [`Month: ${month}`, `Employees: ${summaries.length}  |  Generated: ${formatDate(new Date().toISOString())}`],
+    settings
+  );
+
+  const recMap = new Map<string, AttendanceRecord>();
+  records.forEach((r) => recMap.set(`${r.employeeId}::${r.date}`, r));
+
+  const dayHeaders = days.map((d) => String(Number(d.slice(8, 10))));
+  const head = [['Employee', ...dayHeaders, 'P', 'L', 'LV', 'A', 'OT', 'Att%']];
+
+  const cellStatusLookup = new Map<string, AttendanceRecord['status']>();
+  const body = summaries.map((row, rIdx) => {
+    const dayCells = days.map((dt, cIdx) => {
+      const rec = recMap.get(`${row.employeeId}::${dt}`);
+      if (rec) {
+        cellStatusLookup.set(`${rIdx}:${cIdx + 1}`, rec.status);
+        return STATUS_META[rec.status]?.short || '-';
+      }
+      return getDayOfWeek(dt) === 0 ? 'WO' : '-';
+    });
+    return [
+      `${row.employeeName}\n(${row.employeeCode})`,
+      ...dayCells,
+      String(row.presentDays + row.wfhDays + row.onDutyDays),
+      String(row.lateDays),
+      String(row.paidLeaveDays + row.unpaidLeaveDays),
+      String(row.absentDays),
+      `${row.approvedOvertimeHours}h`,
+      `${row.attendancePercent}%`
+    ];
+  });
+
+  autoTable(doc, {
+    startY: y,
+    head,
+    body: body.length ? body : [['No employees found']],
+    theme: 'grid',
+    margin: { left: 8, right: 8, bottom: 16 },
+    styles: {
+      font: 'helvetica',
+      fontSize: 6.2,
+      cellPadding: 1.1,
+      halign: 'center',
+      valign: 'middle',
+      textColor: [30, 41, 59],
+      lineColor: [226, 232, 240],
+      lineWidth: 0.2
+    },
+    headStyles: {
+      fillColor: [30, 41, 59],
+      textColor: [255, 255, 255],
+      fontStyle: 'bold',
+      fontSize: 6.2
+    },
+    columnStyles: {
+      0: { halign: 'left', cellWidth: 34, fontStyle: 'bold' }
+    },
+    didParseCell: (data) => {
+      if (data.section === 'body' && data.column.index >= 1 && data.column.index <= days.length) {
+        const st = cellStatusLookup.get(`${data.row.index}:${data.column.index}`);
+        if (st && STATUS_META[st]) {
+          data.cell.styles.fillColor = STATUS_META[st].pdfBg;
+          data.cell.styles.textColor = STATUS_META[st].pdfText;
+          data.cell.styles.fontStyle = 'bold';
+        }
+      }
+    }
+  });
+
+  y = getLastTableY(doc, y + 40) + 5;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.2);
+  doc.setTextColor(71, 85, 105);
+  doc.text(
+    'Legend: P = Present  |  L = Late  |  W = WFH  |  OD = On Duty  |  HD = Half Day  |  LV = On Leave  |  A = Absent  |  H = Holiday  |  WO = Week Off',
+    8,
+    Math.min(y, 194)
+  );
+
+  drawFooters(doc, `${co.businessName}  •  Monthly Attendance Muster Roll (${month})`);
+  doc.save(`attendance-muster-roll-${month}.pdf`);
+}
+
+/* ============================================================
+ * 9. EMPLOYEE ATTENDANCE SCORECARD PDF (Portrait A4)
+ * ============================================================ */
+export function exportEmployeeAttendanceCardPdf(params: {
+  employee: Employee;
+  month: string;
+  summary: MonthlyAttendanceSummaryRow;
+  records: AttendanceRecord[];
+  settings?: Partial<Settings> | null;
+}) {
+  const { employee, month, summary, records, settings } = params;
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const co = resolveCompany(settings);
+
+  let y = drawSimpleHeader(
+    doc,
+    'ATTENDANCE SCORECARD',
+    [
+      `${employee.name} (${employee.employeeCode || 'EMP'})`,
+      `Month: ${month}  |  Dept: ${employee.department || 'General'}`
+    ],
+    settings
+  );
+
+  y = drawSummaryBoxes(doc, y, [
+    { label: 'Attendance Rate', value: `${summary.attendancePercent}%` },
+    { label: 'Worked Hours', value: `${summary.totalWorkHours} hrs` },
+    { label: 'Approved OT', value: `${summary.approvedOvertimeHours} hrs` },
+    { label: 'Payable / LOP', value: `${summary.payableDays}d / ${summary.lopDays}d` }
+  ]);
+
+  const monthRecords = records
+    .filter((r) => r.employeeId === employee._id && r.date.startsWith(month))
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  autoTable(doc, {
+    startY: y,
+    head: [['Date', 'Day', 'Status', 'In', 'Out', 'Break', 'Work Hrs', 'Late', 'OT', 'Mode / Notes']],
+    body: monthRecords.length
+      ? monthRecords.map((r) => [
+          r.date,
+          WEEKDAY_LABELS[getDayOfWeek(r.date)],
+          r.status,
+          r.checkIn || '-',
+          r.checkOut || '-',
+          r.totalBreakMinutes ? `${r.totalBreakMinutes}m` : '-',
+          r.workHours ? formatHours(r.workHours) : '-',
+          r.lateMinutes ? `${r.lateMinutes}m` : '-',
+          r.overtimeHours ? `${r.overtimeHours}h${r.overtimeApproved ? ' ✓' : ''}` : '-',
+          [r.workMode, r.notes].filter(Boolean).join(' • ') || '-'
+        ])
+      : [['No attendance entries for this month']],
+    theme: 'grid',
+    margin: { left: 12, right: 12, bottom: 18 },
+    styles: {
+      font: 'helvetica',
+      fontSize: 7.5,
+      cellPadding: 2,
+      textColor: [30, 41, 59],
+      lineColor: [226, 232, 240],
+      lineWidth: 0.25
+    },
+    headStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: 'bold', fontSize: 7.5 }
+  });
+
+  drawFooters(doc, `${co.businessName}  •  Employee Attendance Card (${employee.name} - ${month})`);
+  const safeName = employee.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase();
+  doc.save(`attendance-card-${safeName}-${month}.pdf`);
 }

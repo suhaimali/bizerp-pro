@@ -273,120 +273,160 @@ export default function Reports() {
         <div className="erp-card p-10 text-center text-xs text-slate-500">Loading financial reports...</div>
       ) : tab === 'pnl' && stats ? (
         /* Full-Width Balanced 12-Col P&L Layout — ZERO Empty Whitespace! */
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-          {/* Left 7 Cols: Structured Accounting Statement */}
-          <div className="xl:col-span-7 erp-card overflow-hidden">
-            <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-black text-slate-900 uppercase tracking-wide">Profit &amp; Loss Statement</h3>
-                <p className="text-[11px] text-slate-500">Real-time double-entry income statement (INR ₹)</p>
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
+            {/* Left 7 Cols: Structured Accounting Statement */}
+            <div className="xl:col-span-7 erp-card overflow-hidden flex flex-col">
+              <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-black text-slate-900 uppercase tracking-wide">Profit &amp; Loss Statement</h3>
+                  <p className="text-[11px] text-slate-500">Real-time double-entry income statement (INR ₹)</p>
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-bold">
+                  FY 2026–2027
+                </span>
               </div>
-              <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-bold">
-                FY 2026–2027
-              </span>
+
+              <div className="p-5 space-y-4 text-xs sm:text-sm flex-1 flex flex-col justify-between">
+                <div className="space-y-4">
+                  {/* Income Section */}
+                  <div>
+                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-600 mb-2">Income &amp; Revenue</p>
+                    <div className="divide-y divide-slate-100 border border-slate-200/80 rounded-xl overflow-hidden">
+                      <div className="flex justify-between px-4 py-2.5 bg-white">
+                        <span className="font-medium text-slate-700">Total Sales Revenue (GST Invoices)</span>
+                        <span className="font-bold text-indigo-700">{formatINR(stats.totalSales, true)}</span>
+                      </div>
+                      <div className="flex justify-between px-4 py-2.5 bg-white">
+                        <span className="font-medium text-slate-700">Other Business Incomes</span>
+                        <span className="font-bold text-emerald-600">{formatINR(stats.totalRevenue - stats.totalSales, true)}</span>
+                      </div>
+                      <div className="flex justify-between px-4 py-2.5 bg-indigo-50/60 font-extrabold text-slate-900">
+                        <span>Total Revenue</span>
+                        <span>{formatINR(stats.totalRevenue, true)}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Costs & Expenses Section */}
+                  <div>
+                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-rose-600 mb-2">Direct Costs &amp; Operating Expenses</p>
+                    <div className="divide-y divide-slate-100 border border-slate-200/80 rounded-xl overflow-hidden">
+                      <div className="flex justify-between px-4 py-2.5 bg-white">
+                        <span className="font-medium text-slate-700">Cost of Goods Purchased</span>
+                        <span className="font-bold text-violet-700">-{formatINR(stats.totalPurchases, true)}</span>
+                      </div>
+                      <div className="flex justify-between px-4 py-2.5 bg-slate-50 font-bold text-slate-900">
+                        <span>Gross Profit ({grossMargin}% margin)</span>
+                        <span>{formatINR(stats.grossProfit, true)}</span>
+                      </div>
+                      <div className="flex justify-between px-4 py-2.5 bg-white">
+                        <span className="font-medium text-slate-700">Operating Expenses (Rent, Utilities, etc.)</span>
+                        <span className="font-bold text-rose-600">-{formatINR(stats.totalExpenses, true)}</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Bottom Net Profit */}
+                <div className={`flex items-center justify-between px-5 py-4 rounded-xl border ${
+                  stats.netProfit >= 0 ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800'
+                }`}>
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wider">Net Profit / (Loss)</p>
+                    <p className="text-[11px] opacity-80">After direct purchases &amp; all operating expenses</p>
+                  </div>
+                  <span className="text-xl sm:text-2xl font-black">{formatINR(stats.netProfit, true)}</span>
+                </div>
+              </div>
             </div>
 
-            <div className="p-5 space-y-4 text-xs sm:text-sm">
-              {/* Income Section */}
-              <div>
-                <p className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-600 mb-2">Income &amp; Revenue</p>
-                <div className="divide-y divide-slate-100 border border-slate-200/80 rounded-xl overflow-hidden">
-                  <div className="flex justify-between px-4 py-2.5 bg-white">
-                    <span className="font-medium text-slate-700">Total Sales Revenue (GST Invoices)</span>
-                    <span className="font-bold text-indigo-700">{formatINR(stats.totalSales, true)}</span>
-                  </div>
-                  <div className="flex justify-between px-4 py-2.5 bg-white">
-                    <span className="font-medium text-slate-700">Other Business Incomes</span>
-                    <span className="font-bold text-emerald-600">{formatINR(stats.totalRevenue - stats.totalSales, true)}</span>
-                  </div>
-                  <div className="flex justify-between px-4 py-2.5 bg-indigo-50/60 font-extrabold text-slate-900">
-                    <span>Total Revenue</span>
-                    <span>{formatINR(stats.totalRevenue, true)}</span>
-                  </div>
+            {/* Right 5 Cols: Executive Financial Ratios & Visual Breakdown */}
+            <div className="xl:col-span-5 flex flex-col gap-4 h-full">
+              <div className="erp-card p-5 space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                    <TrendingUp className="w-4 h-4 text-indigo-600" /> Revenue vs Cost Breakdown
+                  </h3>
+                </div>
+                <div className="space-y-3 text-xs">
+                  {[
+                    { label: 'Total Revenue', val: stats.totalRevenue, color: 'bg-indigo-600' },
+                    { label: 'Purchase Cost', val: stats.totalPurchases, color: 'bg-violet-500' },
+                    { label: 'Operating Expenses', val: stats.totalExpenses, color: 'bg-rose-500' },
+                    { label: 'Net Profit', val: Math.max(0, stats.netProfit), color: 'bg-emerald-500' }
+                  ].map((bar) => (
+                    <div key={bar.label}>
+                      <div className="flex justify-between mb-1">
+                        <span className="font-semibold text-slate-600">{bar.label}</span>
+                        <span className="font-bold text-slate-900">{formatINR(bar.val)}</span>
+                      </div>
+                      <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div className={`h-full rounded-full ${bar.color}`} style={{ width: `${Math.max(4, Math.round((bar.val / maxBar) * 100))}%` }} />
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
 
-              {/* Costs & Expenses Section */}
-              <div>
-                <p className="text-[11px] font-extrabold uppercase tracking-wider text-rose-600 mb-2">Direct Costs &amp; Operating Expenses</p>
-                <div className="divide-y divide-slate-100 border border-slate-200/80 rounded-xl overflow-hidden">
-                  <div className="flex justify-between px-4 py-2.5 bg-white">
-                    <span className="font-medium text-slate-700">Cost of Goods Purchased</span>
-                    <span className="font-bold text-violet-700">-{formatINR(stats.totalPurchases, true)}</span>
-                  </div>
-                  <div className="flex justify-between px-4 py-2.5 bg-slate-50 font-bold text-slate-900">
-                    <span>Gross Profit ({grossMargin}% margin)</span>
-                    <span>{formatINR(stats.grossProfit, true)}</span>
-                  </div>
-                  <div className="flex justify-between px-4 py-2.5 bg-white">
-                    <span className="font-medium text-slate-700">Operating Expenses (Rent, Utilities, etc.)</span>
-                    <span className="font-bold text-rose-600">-{formatINR(stats.totalExpenses, true)}</span>
-                  </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1">
+                <div className="erp-card p-4 flex flex-col justify-between h-full">
+                  <p className="text-[11px] font-bold text-slate-500">Gross Margin</p>
+                  <p className="text-xl font-black text-indigo-600 mt-1">{grossMargin}%</p>
+                  <p className="text-[10px] text-slate-400 mt-0.5">Sales vs Purchases</p>
                 </div>
-              </div>
-
-              {/* Bottom Net Profit */}
-              <div className={`flex items-center justify-between px-5 py-4 rounded-xl border ${
-                stats.netProfit >= 0 ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800'
-              }`}>
-                <div>
-                  <p className="text-xs font-bold uppercase tracking-wider">Net Profit / (Loss)</p>
-                  <p className="text-[11px] opacity-80">After direct purchases &amp; all operating expenses</p>
+                <div className="erp-card p-4 flex flex-col justify-between h-full">
+                  <p className="text-[11px] font-bold text-slate-500">Net Margin</p>
+                  <p className="text-xl font-black text-emerald-600 mt-1">{netMargin}%</p>
+                  <p className="text-[10px] text-slate-400 mt-0.5">Bottom-line return</p>
                 </div>
-                <span className="text-xl sm:text-2xl font-black">{formatINR(stats.netProfit, true)}</span>
+                <div className="erp-card p-4 flex flex-col justify-between h-full">
+                  <p className="text-[11px] font-bold text-slate-500">Expense Ratio</p>
+                  <p className="text-xl font-black text-rose-600 mt-1">{opexRatio}%</p>
+                  <p className="text-[10px] text-slate-400 mt-0.5">OpEx / Revenue</p>
+                </div>
+                <div className="erp-card p-4 flex flex-col justify-between h-full">
+                  <p className="text-[11px] font-bold text-slate-500">Working Cash</p>
+                  <p className="text-xl font-black text-cyan-700 mt-1">{formatINR(stats.cashInHand + stats.bankBalance + stats.onlinePaymentBalance)}</p>
+                  <p className="text-[10px] text-slate-400 mt-0.5">Cash + Bank + UPI</p>
+                </div>
               </div>
             </div>
           </div>
 
-          {/* Right 5 Cols: Executive Financial Ratios & Visual Breakdown */}
-          <div className="xl:col-span-5 flex flex-col gap-4">
-            <div className="erp-card p-5 space-y-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
-                  <TrendingUp className="w-4 h-4 text-indigo-600" /> Revenue vs Cost Breakdown
-                </h3>
+          {/* Working Capital, Liquidity & Settlement Snapshot */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="erp-card p-4 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-bold text-slate-500">Cash in Hand</p>
+                <p className="text-lg font-black text-emerald-700 mt-0.5">{formatINR(stats.cashInHand)}</p>
+                <p className="text-[10px] text-slate-400">Counter &amp; petty cash</p>
               </div>
-              <div className="space-y-3 text-xs">
-                {[
-                  { label: 'Total Revenue', val: stats.totalRevenue, color: 'bg-indigo-600' },
-                  { label: 'Purchase Cost', val: stats.totalPurchases, color: 'bg-violet-500' },
-                  { label: 'Operating Expenses', val: stats.totalExpenses, color: 'bg-rose-500' },
-                  { label: 'Net Profit', val: Math.max(0, stats.netProfit), color: 'bg-emerald-500' }
-                ].map((bar) => (
-                  <div key={bar.label}>
-                    <div className="flex justify-between mb-1">
-                      <span className="font-semibold text-slate-600">{bar.label}</span>
-                      <span className="font-bold text-slate-900">{formatINR(bar.val)}</span>
-                    </div>
-                    <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden">
-                      <div className={`h-full rounded-full ${bar.color}`} style={{ width: `${Math.max(4, Math.round((bar.val / maxBar) * 100))}%` }} />
-                    </div>
-                  </div>
-                ))}
-              </div>
+              <span className="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-extrabold">Liquid</span>
             </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="erp-card p-4">
-                <p className="text-[11px] font-bold text-slate-500">Gross Margin</p>
-                <p className="text-xl font-black text-indigo-600 mt-1">{grossMargin}%</p>
-                <p className="text-[10px] text-slate-400 mt-0.5">Sales vs Purchases</p>
+            <div className="erp-card p-4 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-bold text-slate-500">Bank &amp; UPI Wallets</p>
+                <p className="text-lg font-black text-indigo-700 mt-0.5">{formatINR(stats.bankBalance + stats.onlinePaymentBalance)}</p>
+                <p className="text-[10px] text-slate-400">Bank {formatINR(stats.bankBalance)} + UPI {formatINR(stats.onlinePaymentBalance)}</p>
               </div>
-              <div className="erp-card p-4">
-                <p className="text-[11px] font-bold text-slate-500">Net Margin</p>
-                <p className="text-xl font-black text-emerald-600 mt-1">{netMargin}%</p>
-                <p className="text-[10px] text-slate-400 mt-0.5">Bottom-line return</p>
+              <span className="px-2 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-extrabold">Bank/UPI</span>
+            </div>
+            <div className="erp-card p-4 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-bold text-slate-500">Customer Receivables</p>
+                <p className="text-lg font-black text-amber-700 mt-0.5">{formatINR(stats.customerOutstanding)}</p>
+                <p className="text-[10px] text-slate-400">{stats.unpaidSalesCount || 0} open invoice(s) pending</p>
               </div>
-              <div className="erp-card p-4">
-                <p className="text-[11px] font-bold text-slate-500">Expense Ratio</p>
-                <p className="text-xl font-black text-rose-600 mt-1">{opexRatio}%</p>
-                <p className="text-[10px] text-slate-400 mt-0.5">OpEx / Revenue</p>
+              <span className="px-2 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-extrabold">Receivable</span>
+            </div>
+            <div className="erp-card p-4 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-bold text-slate-500">Supplier Payables</p>
+                <p className="text-lg font-black text-rose-700 mt-0.5">{formatINR(stats.supplierOutstanding)}</p>
+                <p className="text-[10px] text-slate-400">Net A/R vs A/P: {formatINR(stats.customerOutstanding - stats.supplierOutstanding, true)}</p>
               </div>
-              <div className="erp-card p-4">
-                <p className="text-[11px] font-bold text-slate-500">Working Cash</p>
-                <p className="text-xl font-black text-cyan-700 mt-1">{formatINR(stats.cashInHand + stats.bankBalance + stats.onlinePaymentBalance)}</p>
-                <p className="text-[10px] text-slate-400 mt-0.5">Cash + Bank + UPI</p>
-              </div>
+              <span className="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-extrabold">Payable</span>
             </div>
           </div>
         </div>
@@ -556,16 +596,16 @@ export default function Reports() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">Debit (₹)</label>
-                  <input type="number" min={0} step="0.01" value={form.debit} onChange={(e) => setForm({ ...form, debit: Number(e.target.value) })} className="input-light" />
+                  <input type="number" min={0} step="0.01" value={form.debit} onChange={(e) => setForm({ ...form, debit: Number(e.target.value) })} placeholder="e.g. 5000" className="input-light" />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">Credit (₹)</label>
-                  <input type="number" min={0} step="0.01" value={form.credit} onChange={(e) => setForm({ ...form, credit: Number(e.target.value) })} className="input-light" />
+                  <input type="number" min={0} step="0.01" value={form.credit} onChange={(e) => setForm({ ...form, credit: Number(e.target.value) })} placeholder="e.g. 5000" className="input-light" />
                 </div>
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-600 mb-1">Narration</label>
-                <textarea rows={2} value={form.narration} onChange={(e) => setForm({ ...form, narration: e.target.value })} className="input-light" />
+                <textarea rows={2} value={form.narration} onChange={(e) => setForm({ ...form, narration: e.target.value })} placeholder="Journal adjustment details / voucher narration..." className="input-light" />
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg text-xs font-bold">Cancel</button>

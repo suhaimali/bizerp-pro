@@ -8,6 +8,15 @@ import rateLimit from 'express-rate-limit';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { fileURLToPath } from 'url';
 import path from 'path';
+import {
+  DEFAULT_ROLES,
+  PERMISSION_MODULES,
+  getDefaultPermissionsForRole,
+  hasAnyPermission,
+  hasPermission,
+  normalizePermissionList,
+  resolveEffectivePermissions
+} from './src/utils/rbac.ts';
 
 dotenv.config();
 
@@ -53,12 +62,25 @@ const userSchema = new mongoose.Schema({
   name: { type: String, required: true },
   email: { type: String, required: true, unique: true },
   password: { type: String, required: true },
-  role: { type: String, default: 'Administrator' },
+  role: { type: String, default: 'Sales Staff' },
   permissions: [{ type: String }],
+  useCustomPermissions: { type: Boolean, default: false },
   isActive: { type: Boolean, default: true },
   refreshToken: { type: String },
   createdAt: { type: Date, default: Date.now }
 });
+
+const roleSchema = new mongoose.Schema({
+  name: { type: String, required: true, unique: true },
+  description: { type: String, default: '' },
+  color: { type: String, default: 'indigo' },
+  level: { type: Number, default: 30 },
+  isSystem: { type: Boolean, default: false },
+  permissions: [{ type: String }],
+  createdAt: { type: Date, default: Date.now },
+  updatedAt: { type: Date, default: Date.now }
+});
+const Role = mongoose.models.Role || mongoose.model('Role', roleSchema);
 
 const auditLogSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
@@ -168,10 +190,11 @@ const saleSchema = new mongoose.Schema({
   items: [saleItemSchema],
   subtotal: { type: Number, required: true },
   totalDiscount: { type: Number, default: 0 },
-  totalTax: { type: Number, required: true },
+  totalTax: { type: Number, required: true, default: 0 },
   cgstTotal: { type: Number, default: 0 },
   sgstTotal: { type: Number, default: 0 },
   igstTotal: { type: Number, default: 0 },
+  gstEnabled: { type: Boolean, default: true },
   grandTotal: { type: Number, required: true },
   amountPaid: { type: Number, default: 0 },
   balanceDue: { type: Number, default: 0 },
@@ -202,7 +225,8 @@ const purchaseSchema = new mongoose.Schema({
   purchaseDate: { type: Date, default: Date.now },
   items: [purchaseItemSchema],
   subtotal: { type: Number, required: true },
-  totalTax: { type: Number, required: true },
+  totalTax: { type: Number, required: true, default: 0 },
+  gstEnabled: { type: Boolean, default: true },
   additionalCharges: { type: Number, default: 0 },
   grandTotal: { type: Number, required: true },
   amountPaid: { type: Number, default: 0 },
@@ -235,6 +259,7 @@ const expenseSchema = new mongoose.Schema({
   paymentAccount: { type: String, default: 'Cash in Hand' },
   paymentMethod: { type: String, default: 'Cash' },
   referenceNumber: { type: String },
+  status: { type: String, enum: ['Paid', 'Pending', 'Approved'], default: 'Paid' },
   createdAt: { type: Date, default: Date.now }
 });
 
@@ -245,6 +270,9 @@ const incomeSchema = new mongoose.Schema({
   amount: { type: Number, required: true },
   date: { type: Date, default: Date.now },
   paymentAccount: { type: String, default: 'Cash in Hand' },
+  paymentMethod: { type: String, default: 'Bank Transfer' },
+  referenceNumber: { type: String },
+  status: { type: String, enum: ['Received', 'Pending'], default: 'Received' },
   createdAt: { type: Date, default: Date.now }
 });
 
@@ -292,13 +320,25 @@ const stockMovementSchema = new mongoose.Schema({
 });
 
 const employeeSchema = new mongoose.Schema({
+  employeeCode: { type: String },
   name: { type: String, required: true },
   phone: { type: String, required: true },
   email: { type: String },
   address: { type: String },
+  department: { type: String, default: 'Operations' },
   designation: { type: String, required: true },
   salary: { type: Number, required: true },
   joiningDate: { type: Date, default: Date.now },
+  shiftId: { type: String },
+  shiftName: { type: String },
+  workMode: { type: String, enum: ['On-Site', 'Remote', 'Hybrid', 'Field'], default: 'On-Site' },
+  weeklyOffDays: { type: [Number], default: [0] },
+  overtimeHourlyRate: { type: Number },
+  leaveQuota: {
+    casual: { type: Number, default: 12 },
+    sick: { type: Number, default: 8 },
+    earned: { type: Number, default: 15 }
+  },
   status: { type: String, enum: ['Active', 'Inactive'], default: 'Active' }
 });
 
@@ -312,6 +352,17 @@ const salarySchema = new mongoose.Schema({
   netPayable: { type: Number, required: true },
   status: { type: String, enum: ['Paid', 'Pending'], default: 'Pending' },
   paymentDate: { type: Date },
+  workingDays: { type: Number },
+  presentDays: { type: Number },
+  paidLeaveDays: { type: Number },
+  halfDays: { type: Number },
+  lateDays: { type: Number },
+  lopDays: { type: Number },
+  lopDeduction: { type: Number },
+  overtimeHours: { type: Number },
+  overtimePay: { type: Number },
+  attendanceSynced: { type: Boolean, default: false },
+  notes: { type: String },
   createdAt: { type: Date, default: Date.now }
 });
 
@@ -338,6 +389,7 @@ const DEFAULT_SETTINGS = {
   state: 'Maharashtra',
   pinCode: '400001',
   gstin: '27AABCU9603R1ZN',
+  gstEnabled: true,
   invoicePrefix: 'INV-2026-',
   currencySymbol: '₹',
   financialYear: '2026-2027',
@@ -353,6 +405,7 @@ const settingsSchema = new mongoose.Schema({
   state: { type: String, default: DEFAULT_SETTINGS.state },
   pinCode: { type: String, default: DEFAULT_SETTINGS.pinCode },
   gstin: { type: String, default: DEFAULT_SETTINGS.gstin },
+  gstEnabled: { type: Boolean, default: DEFAULT_SETTINGS.gstEnabled },
   invoicePrefix: { type: String, default: DEFAULT_SETTINGS.invoicePrefix },
   currencySymbol: { type: String, default: DEFAULT_SETTINGS.currencySymbol },
   financialYear: { type: String, default: DEFAULT_SETTINGS.financialYear },
@@ -412,12 +465,250 @@ const vehicleSchema = new mongoose.Schema({
   fitnessExpiry: { type: String },
   lastServiceDate: { type: String },
   nextServiceDate: { type: String },
+  nextServiceOdometerKm: { type: Number },
   purchaseDate: { type: String },
   photoUrl: { type: String },
   documents: [vehicleDocumentSchema],
   notes: { type: String },
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now }
+});
+
+const vehicleServiceSchema = new mongoose.Schema({
+  vehicleId: { type: String, required: true, index: true },
+  registrationNumber: { type: String, required: true, uppercase: true, trim: true },
+  vehicleName: { type: String, required: true, trim: true },
+  serviceType: {
+    type: String,
+    enum: [
+      'Periodic Service',
+      'Engine & Mechanical',
+      'Tyre & Alignment',
+      'Brake & Clutch',
+      'AC & Electrical',
+      'Bodywork & Accident',
+      'Inspection & Fitness'
+    ],
+    default: 'Periodic Service'
+  },
+  serviceDate: { type: String, required: true },
+  odometerKm: { type: Number, default: 0 },
+  nextServiceDate: { type: String },
+  nextServiceOdometerKm: { type: Number },
+  workshopName: { type: String },
+  partsReplaced: { type: String },
+  cost: { type: Number, default: 0 },
+  billNumber: { type: String },
+  status: { type: String, enum: ['Completed', 'In Progress', 'Scheduled'], default: 'Completed' },
+  notes: { type: String },
+  createdAt: { type: Date, default: Date.now }
+});
+
+const vehicleTripSchema = new mongoose.Schema({
+  tripNumber: { type: String, required: true, unique: true, trim: true },
+  vehicleId: { type: String, required: true, index: true },
+  registrationNumber: { type: String, required: true, uppercase: true, trim: true },
+  vehicleName: { type: String, required: true, trim: true },
+  driverName: { type: String, required: true, trim: true },
+  driverPhone: { type: String },
+  origin: { type: String, required: true, trim: true },
+  destination: { type: String, required: true, trim: true },
+  departureDate: { type: String, required: true },
+  returnDate: { type: String },
+  startOdometerKm: { type: Number, default: 0 },
+  endOdometerKm: { type: Number },
+  distanceKm: { type: Number, default: 0 },
+  cargoDescription: { type: String },
+  invoiceRef: { type: String },
+  freightRevenue: { type: Number, default: 0 },
+  tripExpense: { type: Number, default: 0 },
+  status: { type: String, enum: ['Scheduled', 'In Transit', 'Completed', 'Cancelled'], default: 'In Transit' },
+  notes: { type: String },
+  createdAt: { type: Date, default: Date.now }
+});
+
+const vehicleFuelSchema = new mongoose.Schema({
+  vehicleId: { type: String, required: true, index: true },
+  registrationNumber: { type: String, required: true, uppercase: true, trim: true },
+  vehicleName: { type: String, required: true, trim: true },
+  date: { type: String, required: true },
+  stationName: { type: String },
+  fuelType: { type: String, enum: ['Diesel', 'Petrol', 'CNG', 'Electric', 'Hybrid'], default: 'Diesel' },
+  litres: { type: Number, required: true },
+  ratePerLitre: { type: Number, required: true },
+  totalCost: { type: Number, required: true },
+  odometerKm: { type: Number, required: true },
+  previousOdometerKm: { type: Number },
+  mileageKmpl: { type: Number },
+  fullTank: { type: Boolean, default: true },
+  paymentRef: { type: String },
+  notes: { type: String },
+  createdAt: { type: Date, default: Date.now }
+});
+
+const workShiftSchema = new mongoose.Schema({
+  name: { type: String, required: true, trim: true },
+  code: { type: String, required: true, trim: true, uppercase: true },
+  startTime: { type: String, required: true, default: '09:30' },
+  endTime: { type: String, required: true, default: '18:30' },
+  graceMinutes: { type: Number, default: 15 },
+  halfDayHours: { type: Number, default: 4.5 },
+  fullDayHours: { type: Number, default: 8 },
+  breakMinutes: { type: Number, default: 60 },
+  overtimeAfterHours: { type: Number, default: 9 },
+  overtimeMultiplier: { type: Number, default: 1.5 },
+  weeklyOffDays: { type: [Number], default: [0] },
+  color: { type: String, enum: ['indigo', 'emerald', 'amber', 'sky', 'violet', 'rose'], default: 'indigo' },
+  isDefault: { type: Boolean, default: false },
+  isActive: { type: Boolean, default: true },
+  createdAt: { type: Date, default: Date.now }
+});
+
+const attendanceBreakSchema = new mongoose.Schema(
+  {
+    start: { type: String, required: true },
+    end: { type: String },
+    durationMinutes: { type: Number },
+    reason: { type: String }
+  },
+  { _id: false }
+);
+
+const attendanceSchema = new mongoose.Schema({
+  employeeId: { type: String, required: true, index: true },
+  employeeName: { type: String, required: true },
+  employeeCode: { type: String },
+  department: { type: String },
+  date: { type: String, required: true, index: true }, // YYYY-MM-DD
+  shiftId: { type: String },
+  shiftName: { type: String },
+  status: {
+    type: String,
+    enum: ['Present', 'Late', 'Half Day', 'WFH', 'On Duty', 'On Leave', 'Absent', 'Holiday', 'Week Off'],
+    default: 'Present'
+  },
+  checkIn: { type: String },
+  checkOut: { type: String },
+  breaks: [attendanceBreakSchema],
+  totalBreakMinutes: { type: Number, default: 0 },
+  workHours: { type: Number, default: 0 },
+  lateMinutes: { type: Number, default: 0 },
+  earlyLeaveMinutes: { type: Number, default: 0 },
+  overtimeHours: { type: Number, default: 0 },
+  overtimeApproved: { type: Boolean, default: false },
+  workMode: { type: String, enum: ['On-Site', 'Remote', 'Field'], default: 'On-Site' },
+  checkInMethod: {
+    type: String,
+    enum: ['Manual', 'Live Clock', 'Biometric', 'QR / Kiosk', 'Bulk Import', 'Geofence'],
+    default: 'Manual'
+  },
+  location: { type: String },
+  geoCoords: {
+    lat: { type: Number },
+    lng: { type: Number },
+    accuracy: { type: Number }
+  },
+  notes: { type: String },
+  regularized: { type: Boolean, default: false },
+  regularizationReason: { type: String },
+  markedBy: { type: String },
+  createdAt: { type: Date, default: Date.now },
+  updatedAt: { type: Date, default: Date.now }
+});
+attendanceSchema.index({ employeeId: 1, date: 1 }, { unique: true });
+
+const leaveRequestSchema = new mongoose.Schema({
+  employeeId: { type: String, required: true, index: true },
+  employeeName: { type: String, required: true },
+  department: { type: String },
+  leaveType: {
+    type: String,
+    enum: ['Casual Leave', 'Sick Leave', 'Earned Leave', 'Unpaid / LOP', 'Comp Off', 'Maternity / Paternity'],
+    default: 'Casual Leave'
+  },
+  startDate: { type: String, required: true },
+  endDate: { type: String, required: true },
+  days: { type: Number, required: true },
+  isHalfDay: { type: Boolean, default: false },
+  reason: { type: String, required: true },
+  status: { type: String, enum: ['Pending', 'Approved', 'Rejected', 'Cancelled'], default: 'Pending' },
+  appliedOn: { type: Date, default: Date.now },
+  reviewedBy: { type: String },
+  reviewedAt: { type: Date },
+  reviewerNote: { type: String }
+});
+
+const attendanceRegularizationSchema = new mongoose.Schema({
+  employeeId: { type: String, required: true, index: true },
+  employeeName: { type: String, required: true },
+  department: { type: String },
+  date: { type: String, required: true },
+  requestType: {
+    type: String,
+    enum: ['Missed Punch', 'Late Arrival Waiver', 'Work From Home', 'On-Duty / Field Visit', 'Shift Correction'],
+    default: 'Missed Punch'
+  },
+  requestedStatus: {
+    type: String,
+    enum: ['Present', 'Late', 'Half Day', 'WFH', 'On Duty', 'On Leave', 'Absent', 'Holiday', 'Week Off'],
+    default: 'Present'
+  },
+  requestedCheckIn: { type: String },
+  requestedCheckOut: { type: String },
+  reason: { type: String, required: true },
+  status: { type: String, enum: ['Pending', 'Approved', 'Rejected'], default: 'Pending' },
+  reviewedBy: { type: String },
+  reviewedAt: { type: Date },
+  reviewerNote: { type: String },
+  createdAt: { type: Date, default: Date.now }
+});
+
+const holidaySchema = new mongoose.Schema({
+  name: { type: String, required: true, trim: true },
+  date: { type: String, required: true, unique: true },
+  type: { type: String, enum: ['National', 'Regional', 'Company', 'Optional'], default: 'National' },
+  description: { type: String },
+  isPaid: { type: Boolean, default: true }
+});
+
+const DEFAULT_ATTENDANCE_POLICY_SERVER = {
+  standardWorkingDaysPerMonth: 26,
+  lateGraceMinutes: 15,
+  lateMarksPerHalfDay: 3,
+  enableLatePenalty: true,
+  autoMarkAbsentAfterHour: '12:00',
+  overtimeEnabled: true,
+  overtimeMultiplier: 1.5,
+  halfDayThresholdHours: 4.5,
+  fullDayThresholdHours: 8,
+  requireGeoLocation: false,
+  allowWfh: true,
+  defaultWeeklyOffDays: [0],
+  defaultLeaveQuotas: {
+    casual: 12,
+    sick: 8,
+    earned: 15
+  }
+};
+
+const attendancePolicySchema = new mongoose.Schema({
+  standardWorkingDaysPerMonth: { type: Number, default: 26 },
+  lateGraceMinutes: { type: Number, default: 15 },
+  lateMarksPerHalfDay: { type: Number, default: 3 },
+  enableLatePenalty: { type: Boolean, default: true },
+  autoMarkAbsentAfterHour: { type: String, default: '12:00' },
+  overtimeEnabled: { type: Boolean, default: true },
+  overtimeMultiplier: { type: Number, default: 1.5 },
+  halfDayThresholdHours: { type: Number, default: 4.5 },
+  fullDayThresholdHours: { type: Number, default: 8 },
+  requireGeoLocation: { type: Boolean, default: false },
+  allowWfh: { type: Boolean, default: true },
+  defaultWeeklyOffDays: { type: [Number], default: [0] },
+  defaultLeaveQuotas: {
+    casual: { type: Number, default: 12 },
+    sick: { type: Number, default: 8 },
+    earned: { type: Number, default: 15 }
+  }
 });
 
 // Compile Models
@@ -443,6 +734,135 @@ const Salary = mongoose.model('Salary', salarySchema);
 const GstFiling = mongoose.model('GstFiling', gstFilingSchema);
 const Settings = mongoose.model('Settings', settingsSchema);
 const Vehicle = mongoose.model('Vehicle', vehicleSchema);
+const VehicleService = mongoose.model('VehicleService', vehicleServiceSchema);
+const VehicleTrip = mongoose.model('VehicleTrip', vehicleTripSchema);
+const VehicleFuel = mongoose.model('VehicleFuel', vehicleFuelSchema);
+const WorkShift = mongoose.model('WorkShift', workShiftSchema);
+const Attendance = mongoose.model('Attendance', attendanceSchema);
+const LeaveRequest = mongoose.model('LeaveRequest', leaveRequestSchema);
+const AttendanceRegularization = mongoose.model('AttendanceRegularization', attendanceRegularizationSchema);
+const Holiday = mongoose.model('Holiday', holidaySchema);
+const AttendancePolicy = mongoose.model('AttendancePolicy', attendancePolicySchema);
+
+// ----------------------------------------------------
+// Helpers: Attendance Calculations
+// ----------------------------------------------------
+function toLocalIsoDate(d: Date = new Date()): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function toLocalHHMM(d: Date = new Date()): string {
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function shiftIsoDate(dateIso: string, deltaDays: number): string {
+  const [y, m, d] = dateIso.split('-').map(Number);
+  return toLocalIsoDate(new Date(y, (m || 1) - 1, (d || 1) + deltaDays));
+}
+
+function getIsoDayOfWeek(dateIso: string): number {
+  const [y, m, d] = dateIso.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1).getDay();
+}
+
+function enumerateIsoDates(startDate: string, endDate: string): string[] {
+  const out: string[] = [];
+  if (!startDate || !endDate) return out;
+  let cur = startDate;
+  let guard = 0;
+  while (cur <= endDate && guard < 120) {
+    out.push(cur);
+    cur = shiftIsoDate(cur, 1);
+    guard++;
+  }
+  return out;
+}
+
+function parseTimeMinutes(hhmm?: string): number | null {
+  if (!hhmm || !/^\d{1,2}:\d{2}$/.test(String(hhmm).trim())) return null;
+  const [h, m] = String(hhmm).trim().split(':').map(Number);
+  if (h < 0 || h > 23 || m < 0 || m > 59) return null;
+  return h * 60 + m;
+}
+
+function calcServerBreaksMinutes(breaks?: any[], fallback?: number): number {
+  if (Array.isArray(breaks) && breaks.length > 0) {
+    return breaks.reduce((sum, b) => {
+      if (typeof b.durationMinutes === 'number' && b.durationMinutes >= 0) return sum + b.durationMinutes;
+      const s = parseTimeMinutes(b.start);
+      const e = parseTimeMinutes(b.end);
+      if (s !== null && e !== null) {
+        let diff = e - s;
+        if (diff < 0) diff += 24 * 60;
+        return sum + diff;
+      }
+      return sum;
+    }, 0);
+  }
+  return Math.max(0, Number(fallback || 0));
+}
+
+function computeServerAttendanceMetrics(input: {
+  checkIn?: string;
+  checkOut?: string;
+  breaks?: any[];
+  totalBreakMinutes?: number;
+  shift?: any;
+  policy?: any;
+  explicitStatus?: string;
+}) {
+  const shiftStart = parseTimeMinutes(input.shift?.startTime || '09:30') ?? 570;
+  const shiftEnd = parseTimeMinutes(input.shift?.endTime || '18:30') ?? 1110;
+  const grace = input.shift?.graceMinutes ?? input.policy?.lateGraceMinutes ?? 15;
+  const halfDayHours = input.shift?.halfDayHours ?? input.policy?.halfDayThresholdHours ?? 4.5;
+  const otAfterHours = input.shift?.overtimeAfterHours ?? 9;
+  const otEnabled = input.policy?.overtimeEnabled ?? true;
+
+  const inMins = parseTimeMinutes(input.checkIn);
+  const outMins = parseTimeMinutes(input.checkOut);
+  const totalBreakMinutes = calcServerBreaksMinutes(input.breaks, input.totalBreakMinutes);
+
+  let lateMinutes = 0;
+  if (inMins !== null) {
+    const diff = inMins - shiftStart;
+    if (diff > grace) lateMinutes = diff;
+  }
+
+  let earlyLeaveMinutes = 0;
+  if (outMins !== null && shiftEnd > shiftStart && outMins < shiftEnd - 5) {
+    earlyLeaveMinutes = shiftEnd - outMins;
+  }
+
+  let workHours = 0;
+  if (inMins !== null && outMins !== null) {
+    let gross = outMins - inMins;
+    if (gross < 0) gross += 24 * 60;
+    workHours = Math.round((Math.max(0, gross - totalBreakMinutes) / 60) * 100) / 100;
+  }
+
+  let overtimeHours = 0;
+  if (otEnabled && workHours > otAfterHours) {
+    overtimeHours = Math.round((workHours - otAfterHours) * 100) / 100;
+  }
+
+  let suggestedStatus = input.explicitStatus || 'Present';
+  if (!input.explicitStatus) {
+    if (inMins !== null && outMins !== null && workHours > 0 && workHours < halfDayHours) {
+      suggestedStatus = 'Half Day';
+    } else if (lateMinutes > 0) {
+      suggestedStatus = 'Late';
+    } else if (inMins !== null) {
+      suggestedStatus = 'Present';
+    } else {
+      suggestedStatus = 'Absent';
+    }
+  }
+
+  return { totalBreakMinutes, workHours, lateMinutes, earlyLeaveMinutes, overtimeHours, suggestedStatus };
+}
 
 // ----------------------------------------------------
 // Helpers: Unique Number Generator & Accounting Service
@@ -556,27 +976,142 @@ async function logAudit(
 }
 
 // ----------------------------------------------------
-// Authentication Middleware
+// Authentication & Role-Based Access Control (RBAC)
 // ----------------------------------------------------
+async function ensureDefaultRoles() {
+  const existing = await Role.find().lean();
+  const byName = new Map(existing.map((r: any) => [String(r.name), r]));
+  for (const r of DEFAULT_ROLES) {
+    if (!byName.has(r.name)) {
+      await Role.create({
+        name: r.name,
+        description: r.description,
+        color: r.color,
+        level: r.level,
+        isSystem: true,
+        permissions: r.permissions
+      });
+    }
+  }
+}
+
+async function resolveUserAuthContext(userDoc: any) {
+  const roles = await Role.find().lean();
+  const catalog = roles.length > 0 ? (roles as any[]) : DEFAULT_ROLES;
+  const permissions = resolveEffectivePermissions(userDoc, catalog);
+  return {
+    id: userDoc._id.toString(),
+    userId: userDoc._id.toString(),
+    email: userDoc.email,
+    name: userDoc.name,
+    role: userDoc.role,
+    useCustomPermissions: Boolean(userDoc.useCustomPermissions),
+    permissions
+  };
+}
+
 function authenticateToken(req: Request, res: Response, next: NextFunction) {
   const authHeader = req.headers['authorization'];
   const token = authHeader && authHeader.split(' ')[1];
-  if (!token) return res.status(401).json({ error: 'Access token required' });
+  if (!token) return res.status(401).json({ error: 'Access token required', code: 'AUTH_REQUIRED' });
 
-  jwt.verify(token, JWT_SECRET, (err: any, user: any) => {
-    if (err) return res.status(403).json({ error: 'Invalid or expired access token' });
-    (req as any).user = user;
-    next();
+  jwt.verify(token, JWT_SECRET, async (err: any, decoded: any) => {
+    if (err || !decoded?.userId) {
+      return res.status(401).json({ error: 'Invalid or expired access token', code: 'TOKEN_EXPIRED' });
+    }
+    try {
+      const userDoc: any = await User.findById(decoded.userId).select('-password -refreshToken').lean();
+      if (!userDoc || userDoc.isActive === false) {
+        return res.status(401).json({ error: 'Account is inactive or no longer exists', code: 'ACCOUNT_INACTIVE' });
+      }
+      (req as any).user = await resolveUserAuthContext(userDoc);
+      next();
+    } catch (lookupErr: any) {
+      return res.status(500).json({ error: lookupErr?.message || 'Authentication check failed' });
+    }
   });
 }
 
+type RbacAction = 'view' | 'create' | 'edit' | 'delete' | 'approve' | 'manage';
+
+function requirePermission(moduleId: string, action: RbacAction = 'view') {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const u = (req as any).user;
+    if (!u) return res.status(401).json({ error: 'Authentication required', code: 'AUTH_REQUIRED' });
+    if (hasPermission(u, moduleId, action)) return next();
+    const modMeta = PERMISSION_MODULES.find((m) => m.id === moduleId);
+    return res.status(403).json({
+      error: `Access denied: '${u.role}' role does not have ${action} permission for ${modMeta?.label || moduleId}`,
+      code: 'FORBIDDEN',
+      requiredPermission: `${moduleId}:${action}`
+    });
+  };
+}
+
+function requireAnyPermission(checks: Array<[string, RbacAction]>) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const u = (req as any).user;
+    if (!u) return res.status(401).json({ error: 'Authentication required', code: 'AUTH_REQUIRED' });
+    if (hasAnyPermission(u, checks)) return next();
+    return res.status(403).json({
+      error: `Access denied: '${u.role}' role is not permitted to access this resource`,
+      code: 'FORBIDDEN'
+    });
+  };
+}
+
 // ----------------------------------------------------
+// Ensure all built-in demo logins and linked employee profiles exist even on existing databases
+async function ensureSeededDemoAccounts() {
+  const existingUsers = await User.find({}, { email: 1 }).lean();
+  const existingEmails = new Set(existingUsers.map((u: any) => String(u.email || '').toLowerCase()));
+
+  const demoSpecs = [
+    { name: 'Super Admin', email: 'admin@bizerppro.in', plainPass: 'admin123', role: 'Business Owner', useCustomPermissions: false, permissions: ['ALL'] },
+    { name: 'Priya Sharma', email: 'priya@bizerppro.in', plainPass: 'user123', role: 'Accountant', useCustomPermissions: false, permissions: getDefaultPermissionsForRole('Accountant') },
+    { name: 'Arjun Deshmukh', email: 'arjun@bizerppro.in', plainPass: 'user123', role: 'Manager', useCustomPermissions: false, permissions: getDefaultPermissionsForRole('Manager') },
+    { name: 'Sneha Kulkarni', email: 'sneha@bizerppro.in', plainPass: 'user123', role: 'Sales Staff', useCustomPermissions: false, permissions: getDefaultPermissionsForRole('Sales Staff') },
+    { name: 'Vikram Joshi', email: 'vikram@bizerppro.in', plainPass: 'user123', role: 'Inventory Officer', useCustomPermissions: false, permissions: getDefaultPermissionsForRole('Inventory Officer') },
+    { name: 'Suresh Jadhav', email: 'suresh@bizerppro.in', plainPass: 'user123', role: 'Fleet Coordinator', useCustomPermissions: false, permissions: getDefaultPermissionsForRole('Fleet Coordinator') }
+  ];
+
+  const missingUsers = demoSpecs.filter((u) => !existingEmails.has(u.email));
+  if (missingUsers.length > 0) {
+    const adminPass = await bcrypt.hash('admin123', 10);
+    const staffPass = await bcrypt.hash('user123', 10);
+    await User.create(
+      missingUsers.map((u) => ({
+        name: u.name,
+        email: u.email,
+        password: u.plainPass === 'admin123' ? adminPass : staffPass,
+        role: u.role,
+        useCustomPermissions: u.useCustomPermissions,
+        permissions: u.permissions,
+        isActive: true
+      }))
+    );
+  }
+
+  const empCount = await Employee.countDocuments();
+  if (empCount > 0) {
+    const empSpecs = [
+      { employeeCode: 'EMP-007', name: 'Vikram Joshi', phone: '9844556677', email: 'vikram@bizerppro.in', department: 'Warehouse', designation: 'Inventory Officer', salary: 27000, workMode: 'On-Site' as const, weeklyOffDays: [0], leaveQuota: { casual: 12, sick: 8, earned: 15 }, status: 'Active' as const },
+      { employeeCode: 'EMP-008', name: 'Suresh Jadhav', phone: '9822114455', email: 'suresh@bizerppro.in', department: 'Logistics', designation: 'Fleet Coordinator', salary: 25500, workMode: 'Field' as const, weeklyOffDays: [0], leaveQuota: { casual: 12, sick: 8, earned: 15 }, status: 'Active' as const }
+    ];
+    for (const spec of empSpecs) {
+      const exists = await Employee.exists({ $or: [{ email: spec.email }, { employeeCode: spec.employeeCode }] });
+      if (!exists) await Employee.create(spec);
+    }
+  }
+}
+
 // Seed Initial Data
 // ----------------------------------------------------
 async function seedDatabase(forceReset = false) {
   if (forceReset) {
     await Promise.all([
       User.deleteMany({}),
+      Role.deleteMany({}),
       Account.deleteMany({}),
       Settings.deleteMany({}),
       Category.deleteMany({}),
@@ -597,11 +1132,25 @@ async function seedDatabase(forceReset = false) {
       Salary.deleteMany({}),
       GstFiling.deleteMany({}),
       Vehicle.deleteMany({}),
+      VehicleService.deleteMany({}),
+      VehicleTrip.deleteMany({}),
+      VehicleFuel.deleteMany({}),
+      WorkShift.deleteMany({}),
+      Attendance.deleteMany({}),
+      LeaveRequest.deleteMany({}),
+      AttendanceRegularization.deleteMany({}),
+      Holiday.deleteMany({}),
+      AttendancePolicy.deleteMany({}),
       AuditLog.deleteMany({})
     ]);
   }
 
+  await ensureDefaultRoles();
+
   const userCount = await User.countDocuments();
+  if (userCount > 0 && !forceReset) {
+    await ensureSeededDemoAccounts();
+  }
   if (userCount === 0 || forceReset) {
     const daysAgo = (n: number) => new Date(Date.now() - n * 86400000);
     const makeDate = (year: number, month: number, day: number) => new Date(year, month - 1, day, 11, 30);
@@ -609,10 +1158,12 @@ async function seedDatabase(forceReset = false) {
     const adminPass = await bcrypt.hash('admin123', 10);
     const staffPass = await bcrypt.hash('user123', 10);
     await User.create([
-      { name: 'Super Admin', email: 'admin@bizerppro.in', password: adminPass, role: 'Business Owner', permissions: ['ALL'], isActive: true },
-      { name: 'Priya Sharma', email: 'priya@bizerppro.in', password: staffPass, role: 'Accountant', permissions: ['ALL'], isActive: true },
-      { name: 'Arjun Deshmukh', email: 'arjun@bizerppro.in', password: staffPass, role: 'Manager', permissions: ['ALL'], isActive: true },
-      { name: 'Sneha Kulkarni', email: 'sneha@bizerppro.in', password: staffPass, role: 'Sales Staff', permissions: ['ALL'], isActive: true }
+      { name: 'Super Admin', email: 'admin@bizerppro.in', password: adminPass, role: 'Business Owner', useCustomPermissions: false, permissions: ['ALL'], isActive: true },
+      { name: 'Priya Sharma', email: 'priya@bizerppro.in', password: staffPass, role: 'Accountant', useCustomPermissions: false, permissions: getDefaultPermissionsForRole('Accountant'), isActive: true },
+      { name: 'Arjun Deshmukh', email: 'arjun@bizerppro.in', password: staffPass, role: 'Manager', useCustomPermissions: false, permissions: getDefaultPermissionsForRole('Manager'), isActive: true },
+      { name: 'Sneha Kulkarni', email: 'sneha@bizerppro.in', password: staffPass, role: 'Sales Staff', useCustomPermissions: false, permissions: getDefaultPermissionsForRole('Sales Staff'), isActive: true },
+      { name: 'Vikram Joshi', email: 'vikram@bizerppro.in', password: staffPass, role: 'Inventory Officer', useCustomPermissions: false, permissions: getDefaultPermissionsForRole('Inventory Officer'), isActive: true },
+      { name: 'Suresh Jadhav', email: 'suresh@bizerppro.in', password: staffPass, role: 'Fleet Coordinator', useCustomPermissions: false, permissions: getDefaultPermissionsForRole('Fleet Coordinator'), isActive: true }
     ]);
 
     const [cashAcc, bankAcc, iciciAcc, upiAcc] = await Account.create([
@@ -799,20 +1350,20 @@ async function seedDatabase(forceReset = false) {
     ]);
 
     await Expense.create([
-      { expenseNumber: 'EXP-2601', category: 'Rent', description: 'Monthly commercial office & godown lease', amount: 24000, date: daysAgo(27), paymentAccount: 'HDFC Current Account', paymentMethod: 'Bank Transfer', referenceNumber: 'RENT-NOV26' },
-      { expenseNumber: 'EXP-2602', category: 'Electricity', description: 'MSEB commercial power & AC bill', amount: 6850, date: daysAgo(21), paymentAccount: 'UPI / Google Pay', paymentMethod: 'UPI', referenceNumber: 'ELEC-8812' },
-      { expenseNumber: 'EXP-2603', category: 'Internet', description: 'Airtel Xstream 300Mbps Business Fiber', amount: 2499, date: daysAgo(18), paymentAccount: 'UPI / Google Pay', paymentMethod: 'UPI', referenceNumber: 'AIR-4410' },
-      { expenseNumber: 'EXP-2604', category: 'Transportation', description: 'Local tempo & courier shipping charges', amount: 4320, date: daysAgo(13), paymentAccount: 'Cash in Hand', paymentMethod: 'Cash', referenceNumber: 'LOG-109' },
-      { expenseNumber: 'EXP-2605', category: 'Marketing', description: 'Google Ads & festive catalog printing', amount: 8500, date: daysAgo(9), paymentAccount: 'HDFC Current Account', paymentMethod: 'Card', referenceNumber: 'MKT-221' },
-      { expenseNumber: 'EXP-2606', category: 'Office', description: 'Pantry, tea, water cans & stationery', amount: 3150, date: daysAgo(5), paymentAccount: 'Cash in Hand', paymentMethod: 'Cash', referenceNumber: 'OFF-332' },
-      { expenseNumber: 'EXP-2607', category: 'Maintenance', description: 'Office AC servicing & CCTV tune-up', amount: 2800, date: daysAgo(2), paymentAccount: 'Cash in Hand', paymentMethod: 'Cash', referenceNumber: 'MNT-044' }
+      { expenseNumber: 'EXP-2601', category: 'Rent', description: 'Monthly commercial office & godown lease', amount: 24000, date: daysAgo(27), paymentAccount: 'HDFC Current Account', paymentMethod: 'Bank Transfer', referenceNumber: 'RENT-NOV26', status: 'Paid' },
+      { expenseNumber: 'EXP-2602', category: 'Electricity', description: 'MSEB commercial power & AC bill', amount: 6850, date: daysAgo(21), paymentAccount: 'UPI / Google Pay', paymentMethod: 'UPI', referenceNumber: 'ELEC-8812', status: 'Paid' },
+      { expenseNumber: 'EXP-2603', category: 'Internet', description: 'Airtel Xstream 300Mbps Business Fiber', amount: 2499, date: daysAgo(18), paymentAccount: 'UPI / Google Pay', paymentMethod: 'UPI', referenceNumber: 'AIR-4410', status: 'Paid' },
+      { expenseNumber: 'EXP-2604', category: 'Transportation', description: 'Local tempo & courier shipping charges', amount: 4320, date: daysAgo(13), paymentAccount: 'Cash in Hand', paymentMethod: 'Cash', referenceNumber: 'LOG-109', status: 'Approved' },
+      { expenseNumber: 'EXP-2605', category: 'Marketing', description: 'Google Ads & festive catalog printing', amount: 8500, date: daysAgo(9), paymentAccount: 'HDFC Current Account', paymentMethod: 'Card', referenceNumber: 'MKT-221', status: 'Paid' },
+      { expenseNumber: 'EXP-2606', category: 'Office', description: 'Pantry, tea, water cans & stationery', amount: 3150, date: daysAgo(5), paymentAccount: 'Cash in Hand', paymentMethod: 'Cash', referenceNumber: 'OFF-332', status: 'Pending' },
+      { expenseNumber: 'EXP-2607', category: 'Maintenance', description: 'Office AC servicing & CCTV tune-up', amount: 2800, date: daysAgo(2), paymentAccount: 'Cash in Hand', paymentMethod: 'Cash', referenceNumber: 'MNT-044', status: 'Pending' }
     ]);
 
     await Income.create([
-      { incomeNumber: 'INC-2601', category: 'Commission', description: 'Dell Partner quarterly target incentive', amount: 12500, date: daysAgo(24), paymentAccount: 'HDFC Current Account' },
-      { incomeNumber: 'INC-2602', category: 'Service Revenue', description: 'Priority warranty facilitation & RMA fee', amount: 4200, date: daysAgo(15), paymentAccount: 'UPI / Google Pay' },
-      { incomeNumber: 'INC-2603', category: 'Interest', description: 'ICICI quarterly business sweep interest', amount: 3850, date: daysAgo(10), paymentAccount: 'ICICI Business Savings' },
-      { incomeNumber: 'INC-2604', category: 'Scrap Sales', description: 'Old cardboard packaging & e-waste recycling', amount: 1950, date: daysAgo(4), paymentAccount: 'Cash in Hand' }
+      { incomeNumber: 'INC-2601', category: 'Commission', description: 'Dell Partner quarterly target incentive', amount: 12500, date: daysAgo(24), paymentAccount: 'HDFC Current Account', paymentMethod: 'Bank Transfer', referenceNumber: 'DELL-Q4', status: 'Received' },
+      { incomeNumber: 'INC-2602', category: 'Service Revenue', description: 'Priority warranty facilitation & RMA fee', amount: 4200, date: daysAgo(15), paymentAccount: 'UPI / Google Pay', paymentMethod: 'UPI', referenceNumber: 'RMA-442', status: 'Received' },
+      { incomeNumber: 'INC-2603', category: 'Interest', description: 'ICICI quarterly business sweep interest', amount: 3850, date: daysAgo(10), paymentAccount: 'ICICI Business Savings', paymentMethod: 'Bank Transfer', referenceNumber: 'INT-Q4', status: 'Received' },
+      { incomeNumber: 'INC-2604', category: 'Scrap Sales', description: 'Old cardboard packaging & e-waste recycling', amount: 1950, date: daysAgo(4), paymentAccount: 'Cash in Hand', paymentMethod: 'Cash', referenceNumber: 'SCR-019', status: 'Pending' }
     ]);
 
     await CashTransaction.create([
@@ -856,12 +1407,14 @@ async function seedDatabase(forceReset = false) {
     ]);
 
     const [emp1, emp2, emp3, emp4, emp5] = await Employee.create([
-      { name: 'Priya Sharma', phone: '9822334455', email: 'priya@bizerppro.in', designation: 'Senior Accounts Manager', salary: 48000, status: 'Active' },
-      { name: 'Arjun Deshmukh', phone: '9765432109', email: 'arjun@bizerppro.in', designation: 'Sales & Channel Lead', salary: 38000, status: 'Active' },
-      { name: 'Sneha Kulkarni', phone: '9890445566', email: 'sneha@bizerppro.in', designation: 'GST Billing Executive', salary: 26000, status: 'Active' },
-      { name: 'Rohan Patil', phone: '9730112244', email: 'rohan@bizerppro.in', designation: 'Inventory & Warehouse Officer', salary: 24000, status: 'Active' },
-      { name: 'Amit Joshi', phone: '9850667788', email: 'amit@bizerppro.in', designation: 'Field IT & AMC Technician', salary: 29000, status: 'Active' },
-      { name: 'Neha Verma', phone: '9819223344', email: 'neha@bizerppro.in', designation: 'Customer Support Associate', salary: 22000, status: 'Inactive' }
+      { employeeCode: 'EMP-001', name: 'Priya Sharma', phone: '9822334455', email: 'priya@bizerppro.in', department: 'Accounts', designation: 'Senior Accounts Manager', salary: 48000, workMode: 'On-Site', weeklyOffDays: [0], leaveQuota: { casual: 12, sick: 8, earned: 15 }, status: 'Active' },
+      { employeeCode: 'EMP-002', name: 'Arjun Deshmukh', phone: '9765432109', email: 'arjun@bizerppro.in', department: 'Sales', designation: 'Sales & Channel Lead', salary: 38000, workMode: 'Hybrid', weeklyOffDays: [0], leaveQuota: { casual: 12, sick: 8, earned: 15 }, status: 'Active' },
+      { employeeCode: 'EMP-003', name: 'Sneha Kulkarni', phone: '9890445566', email: 'sneha@bizerppro.in', department: 'Accounts', designation: 'GST Billing Executive', salary: 26000, workMode: 'On-Site', weeklyOffDays: [0], leaveQuota: { casual: 12, sick: 8, earned: 15 }, status: 'Active' },
+      { employeeCode: 'EMP-004', name: 'Rohan Patil', phone: '9730112244', email: 'rohan@bizerppro.in', department: 'Warehouse', designation: 'Inventory & Warehouse Officer', salary: 24000, workMode: 'On-Site', weeklyOffDays: [0], leaveQuota: { casual: 12, sick: 8, earned: 15 }, status: 'Active' },
+      { employeeCode: 'EMP-005', name: 'Amit Joshi', phone: '9850667788', email: 'amit@bizerppro.in', department: 'Field IT', designation: 'Field IT & AMC Technician', salary: 29000, workMode: 'Field', weeklyOffDays: [0], leaveQuota: { casual: 12, sick: 8, earned: 15 }, status: 'Active' },
+      { employeeCode: 'EMP-006', name: 'Neha Verma', phone: '9819223344', email: 'neha@bizerppro.in', department: 'Support', designation: 'Customer Support Associate', salary: 22000, workMode: 'Remote', weeklyOffDays: [0], leaveQuota: { casual: 12, sick: 8, earned: 15 }, status: 'Inactive' },
+      { employeeCode: 'EMP-007', name: 'Vikram Joshi', phone: '9844556677', email: 'vikram@bizerppro.in', department: 'Warehouse', designation: 'Inventory Officer', salary: 27000, workMode: 'On-Site', weeklyOffDays: [0], leaveQuota: { casual: 12, sick: 8, earned: 15 }, status: 'Active' },
+      { employeeCode: 'EMP-008', name: 'Suresh Jadhav', phone: '9822114455', email: 'suresh@bizerppro.in', department: 'Logistics', designation: 'Fleet Coordinator', salary: 25500, workMode: 'Field', weeklyOffDays: [0], leaveQuota: { casual: 12, sick: 8, earned: 15 }, status: 'Active' }
     ]);
 
     await Salary.create([
@@ -1076,6 +1629,781 @@ async function seedDatabase(forceReset = false) {
       }
     ]);
   }
+
+  // Seed Attendance Policy, Shifts, Holidays, Attendance History, Leaves & Regularizations
+  const policyCount = await AttendancePolicy.countDocuments();
+  let activePolicy: any = await AttendancePolicy.findOne();
+  if (policyCount === 0 || forceReset) {
+    activePolicy = await AttendancePolicy.create(DEFAULT_ATTENDANCE_POLICY_SERVER);
+  }
+
+  const shiftCount = await WorkShift.countDocuments();
+  let seededShifts: any[] = [];
+  if (shiftCount === 0 || forceReset) {
+    seededShifts = await WorkShift.create([
+      {
+        name: 'General Day Shift',
+        code: 'GEN',
+        startTime: '09:30',
+        endTime: '18:30',
+        graceMinutes: 15,
+        halfDayHours: 4.5,
+        fullDayHours: 8,
+        breakMinutes: 60,
+        overtimeAfterHours: 8.5,
+        overtimeMultiplier: 1.5,
+        weeklyOffDays: [0],
+        color: 'indigo',
+        isDefault: true,
+        isActive: true
+      },
+      {
+        name: 'Morning Warehouse Shift',
+        code: 'MRN',
+        startTime: '08:00',
+        endTime: '17:00',
+        graceMinutes: 10,
+        halfDayHours: 4.5,
+        fullDayHours: 8,
+        breakMinutes: 60,
+        overtimeAfterHours: 8.5,
+        overtimeMultiplier: 1.5,
+        weeklyOffDays: [0],
+        color: 'emerald',
+        isDefault: false,
+        isActive: true
+      },
+      {
+        name: 'Field Service Flex',
+        code: 'FLD',
+        startTime: '10:00',
+        endTime: '19:00',
+        graceMinutes: 20,
+        halfDayHours: 4.5,
+        fullDayHours: 8,
+        breakMinutes: 60,
+        overtimeAfterHours: 8.5,
+        overtimeMultiplier: 1.75,
+        weeklyOffDays: [0],
+        color: 'amber',
+        isDefault: false,
+        isActive: true
+      }
+    ]);
+  } else {
+    seededShifts = await WorkShift.find().sort({ isDefault: -1 });
+  }
+
+  // Ensure existing employees have codes, departments, and default shifts linked
+  const allEmps = await Employee.find().sort({ name: 1 });
+  const genShift = seededShifts.find((s) => s.code === 'GEN') || seededShifts[0];
+  const mrnShift = seededShifts.find((s) => s.code === 'MRN') || genShift;
+  const fldShift = seededShifts.find((s) => s.code === 'FLD') || genShift;
+  for (let i = 0; i < allEmps.length; i++) {
+    const e: any = allEmps[i];
+    const targetShift =
+      /warehouse|inventory/i.test(e.designation || '') ? mrnShift :
+      /field|technician/i.test(e.designation || '') ? fldShift : genShift;
+    let changed = false;
+    if (!e.employeeCode) { e.employeeCode = `EMP-${String(i + 1).padStart(3, '0')}`; changed = true; }
+    if (!e.department) {
+      e.department = /account|gst/i.test(e.designation || '') ? 'Accounts'
+        : /sales/i.test(e.designation || '') ? 'Sales'
+        : /warehouse|inventory/i.test(e.designation || '') ? 'Warehouse'
+        : /field|tech/i.test(e.designation || '') ? 'Field IT' : 'Operations';
+      changed = true;
+    }
+    if (!e.shiftId && targetShift) {
+      e.shiftId = targetShift._id.toString();
+      e.shiftName = targetShift.name;
+      changed = true;
+    }
+    if (changed) await e.save();
+  }
+
+  const holidayCount = await Holiday.countDocuments();
+  if (holidayCount === 0 || forceReset) {
+    const yr = new Date().getFullYear();
+    await Holiday.create([
+      { name: 'Republic Day', date: `${yr}-01-26`, type: 'National', description: 'National Holiday - Republic Day of India', isPaid: true },
+      { name: 'Holi Festival', date: `${yr}-03-04`, type: 'Regional', description: 'Festival of Colors', isPaid: true },
+      { name: 'Maharashtra / Labour Day', date: `${yr}-05-01`, type: 'Regional', description: 'State Foundation & Workers Day', isPaid: true },
+      { name: 'Independence Day', date: `${yr}-08-15`, type: 'National', description: 'National Holiday - Independence Day', isPaid: true },
+      { name: 'Gandhi Jayanti', date: `${yr}-10-02`, type: 'National', description: 'National Holiday', isPaid: true },
+      { name: 'Diwali (Lakshmi Pujan)', date: `${yr}-11-08`, type: 'National', description: 'Festival of Lights', isPaid: true },
+      { name: 'Christmas Day', date: `${yr}-12-25`, type: 'National', description: 'Christmas Holiday', isPaid: true },
+      { name: 'New Year Day', date: `${yr + 1}-01-01`, type: 'Company', description: 'Company Annual Holiday', isPaid: true }
+    ]);
+  }
+
+  const attCount = await Attendance.countDocuments();
+  if (attCount === 0 || forceReset) {
+    const activeEmps = allEmps.filter((e: any) => e.status === 'Active');
+    const holidays = await Holiday.find().lean();
+    const holidayDates = new Set(holidays.map((h: any) => h.date));
+    const todayIso = toLocalIsoDate();
+    const recordsToInsert: any[] = [];
+
+    for (let offset = 25; offset >= 0; offset--) {
+      const dt = shiftIsoDate(todayIso, -offset);
+      const dow = getIsoDayOfWeek(dt);
+      const isHoliday = holidayDates.has(dt);
+
+      for (let idx = 0; idx < activeEmps.length; idx++) {
+        const emp: any = activeEmps[idx];
+        const shift = seededShifts.find((s) => s._id.toString() === emp.shiftId) || genShift;
+
+        if (isHoliday) {
+          recordsToInsert.push({
+            employeeId: emp._id.toString(),
+            employeeName: emp.name,
+            employeeCode: emp.employeeCode,
+            department: emp.department,
+            date: dt,
+            shiftId: shift?._id?.toString(),
+            shiftName: shift?.name,
+            status: 'Holiday',
+            totalBreakMinutes: 0,
+            workHours: 0,
+            lateMinutes: 0,
+            earlyLeaveMinutes: 0,
+            overtimeHours: 0,
+            overtimeApproved: false,
+            workMode: 'On-Site',
+            checkInMethod: 'Manual',
+            location: 'Company Holiday',
+            markedBy: 'System'
+          });
+          continue;
+        }
+
+        if (dow === 0) {
+          recordsToInsert.push({
+            employeeId: emp._id.toString(),
+            employeeName: emp.name,
+            employeeCode: emp.employeeCode,
+            department: emp.department,
+            date: dt,
+            shiftId: shift?._id?.toString(),
+            shiftName: shift?.name,
+            status: 'Week Off',
+            totalBreakMinutes: 0,
+            workHours: 0,
+            lateMinutes: 0,
+            earlyLeaveMinutes: 0,
+            overtimeHours: 0,
+            overtimeApproved: false,
+            workMode: 'On-Site',
+            checkInMethod: 'Manual',
+            location: 'Weekly Off',
+            markedBy: 'System'
+          });
+          continue;
+        }
+
+        // Today (offset === 0): realistic live state (some checked in, one WFH, one late, one on leave)
+        if (offset === 0) {
+          if (idx === 4) {
+            recordsToInsert.push({
+              employeeId: emp._id.toString(),
+              employeeName: emp.name,
+              employeeCode: emp.employeeCode,
+              department: emp.department,
+              date: dt,
+              shiftId: shift?._id?.toString(),
+              shiftName: shift?.name,
+              status: 'On Duty',
+              checkIn: '10:05',
+              totalBreakMinutes: 0,
+              workHours: 0,
+              lateMinutes: 0,
+              earlyLeaveMinutes: 0,
+              overtimeHours: 0,
+              overtimeApproved: false,
+              workMode: 'Field',
+              checkInMethod: 'Geofence',
+              location: 'Client Site — Andheri East, Mumbai',
+              geoCoords: { lat: 19.1136, lng: 72.8697, accuracy: 18 },
+              notes: 'On-site AMC installation visit',
+              markedBy: 'Live Clock'
+            });
+          } else if (idx === 1) {
+            const m = computeServerAttendanceMetrics({ checkIn: '09:34', shift, policy: activePolicy, explicitStatus: 'WFH' });
+            recordsToInsert.push({
+              employeeId: emp._id.toString(),
+              employeeName: emp.name,
+              employeeCode: emp.employeeCode,
+              department: emp.department,
+              date: dt,
+              shiftId: shift?._id?.toString(),
+              shiftName: shift?.name,
+              status: 'WFH',
+              checkIn: '09:34',
+              ...m,
+              overtimeApproved: false,
+              workMode: 'Remote',
+              checkInMethod: 'Live Clock',
+              location: 'Remote / Home Office',
+              markedBy: 'Live Clock'
+            });
+          } else if (idx === 3) {
+            const m = computeServerAttendanceMetrics({ checkIn: '08:28', shift, policy: activePolicy, explicitStatus: 'Late' });
+            recordsToInsert.push({
+              employeeId: emp._id.toString(),
+              employeeName: emp.name,
+              employeeCode: emp.employeeCode,
+              department: emp.department,
+              date: dt,
+              shiftId: shift?._id?.toString(),
+              shiftName: shift?.name,
+              status: 'Late',
+              checkIn: '08:28',
+              ...m,
+              overtimeApproved: false,
+              workMode: 'On-Site',
+              checkInMethod: 'Biometric',
+              location: 'Main Warehouse Gate 1',
+              markedBy: 'Biometric Sync'
+            });
+          } else {
+            const checkIn = idx === 0 ? '09:24' : '09:29';
+            const m = computeServerAttendanceMetrics({ checkIn, shift, policy: activePolicy, explicitStatus: 'Present' });
+            recordsToInsert.push({
+              employeeId: emp._id.toString(),
+              employeeName: emp.name,
+              employeeCode: emp.employeeCode,
+              department: emp.department,
+              date: dt,
+              shiftId: shift?._id?.toString(),
+              shiftName: shift?.name,
+              status: 'Present',
+              checkIn,
+              ...m,
+              overtimeApproved: false,
+              workMode: 'On-Site',
+              checkInMethod: 'Live Clock',
+              location: 'Head Office — MG Road, Mumbai',
+              markedBy: 'Live Clock'
+            });
+          }
+          continue;
+        }
+
+        // Historical deterministic variety for past days
+        const seedHash = (offset * 7 + idx * 13) % 23;
+        let status: string = 'Present';
+        let checkIn = shift?.code === 'MRN' ? '07:56' : shift?.code === 'FLD' ? '09:58' : '09:26';
+        let checkOut = shift?.code === 'MRN' ? '17:08' : shift?.code === 'FLD' ? '19:10' : '18:38';
+        let workMode: string = shift?.code === 'FLD' ? 'Field' : 'On-Site';
+        let method = 'Biometric';
+        let otApproved = false;
+        let notes = '';
+
+        if (seedHash === 2) {
+          status = 'Late';
+          checkIn = shift?.code === 'MRN' ? '08:35' : shift?.code === 'FLD' ? '10:38' : '10:04';
+          checkOut = shift?.code === 'MRN' ? '17:15' : shift?.code === 'FLD' ? '19:20' : '18:45';
+          notes = 'Delayed due to local traffic';
+        } else if (seedHash === 5 && idx === 1) {
+          status = 'WFH';
+          workMode = 'Remote';
+          method = 'Live Clock';
+          checkIn = '09:32';
+          checkOut = '18:40';
+        } else if (seedHash === 9 && idx === 3) {
+          status = 'Half Day';
+          checkIn = '08:04';
+          checkOut = '13:10';
+          notes = 'Left after morning dispatch';
+        } else if (seedHash === 13 && idx === 2) {
+          status = 'Absent';
+          checkIn = '';
+          checkOut = '';
+          notes = 'Unscheduled absence';
+        } else if (seedHash === 17 && idx === 0) {
+          status = 'On Leave';
+          checkIn = '';
+          checkOut = '';
+          notes = 'Approved Casual Leave';
+        } else if (seedHash === 4 || seedHash === 19 || (offset === 1 && idx !== 2)) {
+          // Overtime day (always ensure realistic current-month OT records!)
+          if (offset === 1) {
+            checkOut = shift?.code === 'MRN' ? '19:45' : shift?.code === 'FLD' ? '21:15' : idx === 0 ? '20:45' : '20:15';
+            otApproved = idx === 0 || idx === 4;
+            notes = idx === 0
+              ? 'Month-start GST reconciliation & ledger closing OT'
+              : idx === 1
+              ? 'Urgent distributor order dispatch & billing support'
+              : idx === 3
+              ? 'Evening warehouse inventory stock-take & rack audit'
+              : 'Extended client server deployment & testing';
+          } else {
+            checkOut = shift?.code === 'MRN' ? '19:30' : shift?.code === 'FLD' ? '21:15' : '20:45';
+            otApproved = seedHash === 4;
+            notes = 'Month-end closing & dispatch overtime';
+          }
+        }
+
+        const metrics =
+          checkIn && checkOut
+            ? computeServerAttendanceMetrics({
+                checkIn,
+                checkOut,
+                totalBreakMinutes: status === 'Half Day' ? 15 : 60,
+                shift,
+                policy: activePolicy,
+                explicitStatus: status
+              })
+            : { totalBreakMinutes: 0, workHours: 0, lateMinutes: 0, earlyLeaveMinutes: 0, overtimeHours: 0, suggestedStatus: status };
+
+        recordsToInsert.push({
+          employeeId: emp._id.toString(),
+          employeeName: emp.name,
+          employeeCode: emp.employeeCode,
+          department: emp.department,
+          date: dt,
+          shiftId: shift?._id?.toString(),
+          shiftName: shift?.name,
+          status,
+          checkIn: checkIn || undefined,
+          checkOut: checkOut || undefined,
+          totalBreakMinutes: metrics.totalBreakMinutes,
+          workHours: metrics.workHours,
+          lateMinutes: metrics.lateMinutes,
+          earlyLeaveMinutes: metrics.earlyLeaveMinutes,
+          overtimeHours: metrics.overtimeHours,
+          overtimeApproved: metrics.overtimeHours > 0 ? otApproved : false,
+          workMode,
+          checkInMethod: method,
+          location: workMode === 'Remote' ? 'Remote / WFH' : workMode === 'Field' ? 'Client Site Visit' : 'Head Office — Mumbai',
+          notes: notes || undefined,
+          markedBy: 'Biometric Sync'
+        });
+      }
+    }
+
+    if (recordsToInsert.length > 0) {
+      await Attendance.insertMany(recordsToInsert, { ordered: false }).catch(() => {});
+    }
+  }
+
+  // Ensure current month always has realistic Approved & Pending Overtime entries for Overtime Approval Queue
+  const curMonthPrefix = toLocalIsoDate().slice(0, 7);
+  const curMonthOtCount = await Attendance.countDocuments({
+    date: new RegExp(`^${curMonthPrefix}`),
+    overtimeHours: { $gt: 0 }
+  });
+  if (curMonthOtCount === 0 && allEmps.length > 0) {
+    const activeEmps = allEmps.filter((e: any) => e.status === 'Active');
+    const otDate = shiftIsoDate(toLocalIsoDate(), -1).startsWith(curMonthPrefix)
+      ? shiftIsoDate(toLocalIsoDate(), -1)
+      : toLocalIsoDate();
+    for (let idx = 0; idx < Math.min(4, activeEmps.length); idx++) {
+      const emp: any = activeEmps[idx];
+      const shift = seededShifts.find((s) => s._id.toString() === emp.shiftId) || genShift;
+      const checkIn = shift?.code === 'MRN' ? '07:55' : shift?.code === 'FLD' ? '09:55' : '09:25';
+      const checkOut = shift?.code === 'MRN' ? '19:45' : shift?.code === 'FLD' ? '21:15' : idx === 0 ? '20:45' : '20:15';
+      const metrics = computeServerAttendanceMetrics({
+        checkIn,
+        checkOut,
+        totalBreakMinutes: 60,
+        shift,
+        policy: activePolicy,
+        explicitStatus: 'Present'
+      });
+      await Attendance.findOneAndUpdate(
+        { employeeId: emp._id.toString(), date: otDate },
+        {
+          $set: {
+            employeeId: emp._id.toString(),
+            employeeName: emp.name,
+            employeeCode: emp.employeeCode,
+            department: emp.department || 'Operations',
+            date: otDate,
+            shiftId: shift?._id?.toString(),
+            shiftName: shift?.name || 'General Day Shift',
+            status: 'Present',
+            checkIn,
+            checkOut,
+            totalBreakMinutes: metrics.totalBreakMinutes,
+            workHours: metrics.workHours,
+            lateMinutes: metrics.lateMinutes,
+            earlyLeaveMinutes: metrics.earlyLeaveMinutes,
+            overtimeHours: metrics.overtimeHours,
+            overtimeApproved: idx % 2 === 0,
+            workMode: shift?.code === 'FLD' ? 'Field' : 'On-Site',
+            checkInMethod: 'Biometric',
+            location: 'Head Office — Mumbai',
+            notes: idx % 2 === 0 ? 'Approved overtime for monthly closing & dispatch' : 'Pending manager review — extended evening shift',
+            markedBy: 'Biometric Sync',
+            updatedAt: new Date()
+          }
+        },
+        { upsert: true, setDefaultsOnInsert: true }
+      );
+    }
+  }
+
+  const leaveCount = await LeaveRequest.countDocuments();
+  if ((leaveCount === 0 || forceReset) && allEmps.length >= 4) {
+    const todayIso = toLocalIsoDate();
+    await LeaveRequest.create([
+      {
+        employeeId: allEmps[0]._id.toString(),
+        employeeName: allEmps[0].name,
+        department: allEmps[0].department || 'Accounts',
+        leaveType: 'Casual Leave',
+        startDate: shiftIsoDate(todayIso, -12),
+        endDate: shiftIsoDate(todayIso, -11),
+        days: 2,
+        isHalfDay: false,
+        reason: 'Family function out of station',
+        status: 'Approved',
+        reviewedBy: 'Super Admin',
+        reviewedAt: new Date(Date.now() - 13 * 86400000),
+        reviewerNote: 'Approved — handover completed'
+      },
+      {
+        employeeId: allEmps[2]._id.toString(),
+        employeeName: allEmps[2].name,
+        department: allEmps[2].department || 'Accounts',
+        leaveType: 'Sick Leave',
+        startDate: shiftIsoDate(todayIso, -6),
+        endDate: shiftIsoDate(todayIso, -6),
+        days: 1,
+        isHalfDay: false,
+        reason: 'Viral fever and medical rest',
+        status: 'Approved',
+        reviewedBy: 'Super Admin',
+        reviewedAt: new Date(Date.now() - 6 * 86400000),
+        reviewerNote: 'Take rest'
+      },
+      {
+        employeeId: allEmps[1]._id.toString(),
+        employeeName: allEmps[1].name,
+        department: allEmps[1].department || 'Sales',
+        leaveType: 'Earned Leave',
+        startDate: shiftIsoDate(todayIso, 4),
+        endDate: shiftIsoDate(todayIso, 6),
+        days: 3,
+        isHalfDay: false,
+        reason: 'Planned annual family vacation',
+        status: 'Pending'
+      },
+      {
+        employeeId: allEmps[3]._id.toString(),
+        employeeName: allEmps[3].name,
+        department: allEmps[3].department || 'Warehouse',
+        leaveType: 'Casual Leave',
+        startDate: shiftIsoDate(todayIso, 2),
+        endDate: shiftIsoDate(todayIso, 2),
+        days: 0.5,
+        isHalfDay: true,
+        reason: 'Personal banking work in afternoon',
+        status: 'Pending'
+      }
+    ]);
+  }
+
+  const regCount = await AttendanceRegularization.countDocuments();
+  if ((regCount === 0 || forceReset) && allEmps.length >= 4) {
+    const todayIso = toLocalIsoDate();
+    await AttendanceRegularization.create([
+      {
+        employeeId: allEmps[3]._id.toString(),
+        employeeName: allEmps[3].name,
+        department: allEmps[3].department || 'Warehouse',
+        date: shiftIsoDate(todayIso, -2),
+        requestType: 'Missed Punch',
+        requestedStatus: 'Present',
+        requestedCheckIn: '08:02',
+        requestedCheckOut: '17:12',
+        reason: 'Biometric scanner offline during morning truck unloading',
+        status: 'Pending'
+      },
+      {
+        employeeId: allEmps[4]._id.toString(),
+        employeeName: allEmps[4].name,
+        department: allEmps[4].department || 'Field IT',
+        date: shiftIsoDate(todayIso, -1),
+        requestType: 'On-Duty / Field Visit',
+        requestedStatus: 'On Duty',
+        requestedCheckIn: '09:50',
+        requestedCheckOut: '19:30',
+        reason: 'Full-day server migration at Mehta Digital Solutions client site',
+        status: 'Pending'
+      }
+    ]);
+  }
+
+  // Seed Enterprise Fleet Logs: Service & Repairs, Trips & Dispatch Sheets, Fuel & Mileage
+  const allSeededVehicles = await Vehicle.find().lean();
+  if (allSeededVehicles.length > 0) {
+    const vByReg = new Map<string, any>(allSeededVehicles.map((v: any) => [String(v.registrationNumber), v]));
+    const v1 = vByReg.get('MH-12-TR-4521') || allSeededVehicles[0];
+    const v2 = vByReg.get('KL-07-CZ-8890') || allSeededVehicles[1] || v1;
+    const v3 = vByReg.get('MH-04-DK-7104') || allSeededVehicles[2] || v1;
+    const v4 = vByReg.get('KA-01-MN-3312') || allSeededVehicles[3] || v1;
+    const v5 = vByReg.get('MH-01-EV-9055') || allSeededVehicles[4] || v1;
+    const todayIsoFleet = toLocalIsoDate();
+
+    const svcCount = await VehicleService.countDocuments();
+    if (svcCount === 0 || forceReset) {
+      await VehicleService.create([
+        {
+          vehicleId: v1._id.toString(),
+          registrationNumber: v1.registrationNumber,
+          vehicleName: v1.vehicleName,
+          serviceType: 'Periodic Service',
+          serviceDate: shiftIsoDate(todayIsoFleet, -22),
+          odometerKm: 26800,
+          nextServiceDate: shiftIsoDate(todayIsoFleet, 68),
+          nextServiceOdometerKm: 32000,
+          workshopName: 'Tata Commercial Authorized Motors, Pune',
+          partsReplaced: 'Engine Oil 15W40, Oil Filter, Air Filter, Coolant Top-up',
+          cost: 6450,
+          billNumber: 'SRV-2026-104',
+          status: 'Completed',
+          notes: '10k km preventive maintenance & belt check'
+        },
+        {
+          vehicleId: v2._id.toString(),
+          registrationNumber: v2.registrationNumber,
+          vehicleName: v2.vehicleName,
+          serviceType: 'Tyre & Alignment',
+          serviceDate: shiftIsoDate(todayIsoFleet, -40),
+          odometerKm: 41800,
+          nextServiceDate: shiftIsoDate(todayIsoFleet, 20),
+          nextServiceOdometerKm: 45000,
+          workshopName: 'Apollo Commercial Tyre Care, Kochi',
+          partsReplaced: 'Rear Left Tyre Valve, 4-Wheel Alignment & Balancing',
+          cost: 4200,
+          billNumber: 'SRV-2026-089',
+          status: 'Completed',
+          notes: 'Next full oil service due at 45,000 km'
+        },
+        {
+          vehicleId: v3._id.toString(),
+          registrationNumber: v3.registrationNumber,
+          vehicleName: v3.vehicleName,
+          serviceType: 'Engine & Mechanical',
+          serviceDate: shiftIsoDate(todayIsoFleet, -14),
+          odometerKm: 75400,
+          nextServiceDate: shiftIsoDate(todayIsoFleet, 76),
+          nextServiceOdometerKm: 85000,
+          workshopName: 'Eicher Highway Care Center, Bhiwandi',
+          partsReplaced: 'Diesel Fuel Filter, Turbo Hose Clamp, Synthetic Engine Oil',
+          cost: 12800,
+          billNumber: 'SRV-2026-112',
+          status: 'Completed',
+          notes: 'Full highway readiness inspection cleared'
+        },
+        {
+          vehicleId: v4._id.toString(),
+          registrationNumber: v4.registrationNumber,
+          vehicleName: v4.vehicleName,
+          serviceType: 'Brake & Clutch',
+          serviceDate: shiftIsoDate(todayIsoFleet, -1),
+          odometerKm: 52340,
+          nextServiceDate: shiftIsoDate(todayIsoFleet, 90),
+          nextServiceOdometerKm: 60000,
+          workshopName: 'Mahindra Commercial Workshop, Bengaluru',
+          partsReplaced: 'Front Brake Pads, Clutch Plate Assembly & Flywheel Skimming',
+          cost: 15900,
+          billNumber: 'SRV-2026-129',
+          status: 'In Progress',
+          notes: 'Vehicle under workshop bay — road test pending'
+        },
+        {
+          vehicleId: v5._id.toString(),
+          registrationNumber: v5.registrationNumber,
+          vehicleName: v5.vehicleName,
+          serviceType: 'Inspection & Fitness',
+          serviceDate: shiftIsoDate(todayIsoFleet, 7),
+          odometerKm: 11280,
+          nextServiceDate: shiftIsoDate(todayIsoFleet, 72),
+          nextServiceOdometerKm: 16000,
+          workshopName: 'CNG Kit Safety & Periodic Center, Mumbai',
+          partsReplaced: 'CNG Cylinder Valve Leak Check & Injector Cleaning',
+          cost: 3200,
+          billNumber: 'SCH-2026-135',
+          status: 'Scheduled',
+          notes: 'Upcoming scheduled CNG safety check'
+        }
+      ]);
+    }
+
+    const tripCount = await VehicleTrip.countDocuments();
+    if (tripCount === 0 || forceReset) {
+      await VehicleTrip.create([
+        {
+          tripNumber: 'TRP-2026-041',
+          vehicleId: v1._id.toString(),
+          registrationNumber: v1.registrationNumber,
+          vehicleName: v1.vehicleName,
+          driverName: 'Suresh Jadhav',
+          driverPhone: '9822114455',
+          origin: 'Pune Chakan Hub',
+          destination: 'Nashik MIDC Client Depot',
+          departureDate: todayIsoFleet,
+          startOdometerKm: 28240,
+          distanceKm: 210,
+          cargoDescription: '42 Cartons POS Thermal Printers & Network Switches',
+          invoiceRef: 'INV-2026-0011',
+          freightRevenue: 14500,
+          tripExpense: 1850,
+          status: 'In Transit',
+          notes: 'En route via NH-60 — ETA evening'
+        },
+        {
+          tripNumber: 'TRP-2026-040',
+          vehicleId: v3._id.toString(),
+          registrationNumber: v3.registrationNumber,
+          vehicleName: v3.vehicleName,
+          driverName: 'Rajesh Shinde',
+          driverPhone: '9765332211',
+          origin: 'Mumbai Bhiwandi Warehouse',
+          destination: 'Surat Textile & Tech Park',
+          departureDate: shiftIsoDate(todayIsoFleet, -3),
+          returnDate: shiftIsoDate(todayIsoFleet, -2),
+          startOdometerKm: 76310,
+          endOdometerKm: 76890,
+          distanceKm: 580,
+          cargoDescription: '18 Pallets UPS Backups & Rack Servers',
+          invoiceRef: 'INV-2026-0008',
+          freightRevenue: 28400,
+          tripExpense: 4100,
+          status: 'Completed',
+          notes: 'POD signed by Deccan Logistics Hub'
+        },
+        {
+          tripNumber: 'TRP-2026-039',
+          vehicleId: v2._id.toString(),
+          registrationNumber: v2.registrationNumber,
+          vehicleName: v2.vehicleName,
+          driverName: 'Manoj Nair',
+          driverPhone: '9847001122',
+          origin: 'Main Warehouse Hub',
+          destination: 'Kottayam Retail Cluster',
+          departureDate: shiftIsoDate(todayIsoFleet, -6),
+          returnDate: shiftIsoDate(todayIsoFleet, -5),
+          startOdometerKm: 43800,
+          endOdometerKm: 44120,
+          distanceKm: 320,
+          cargoDescription: 'Barcode Scanners, Laptops & Accessories',
+          invoiceRef: 'INV-2026-0006',
+          freightRevenue: 16200,
+          tripExpense: 2150,
+          status: 'Completed',
+          notes: 'Delivered on time without shortages'
+        },
+        {
+          tripNumber: 'TRP-2026-038',
+          vehicleId: v5._id.toString(),
+          registrationNumber: v5.registrationNumber,
+          vehicleName: v5.vehicleName,
+          driverName: 'Deepak Sawant',
+          driverPhone: '9892556677',
+          origin: 'Head Office Mumbai',
+          destination: 'Navi Mumbai Vashi Infotech',
+          departureDate: shiftIsoDate(todayIsoFleet, 1),
+          startOdometerKm: 11280,
+          distanceKm: 76,
+          cargoDescription: 'Office Monitors & Docking Stations Batch #19',
+          invoiceRef: 'INV-2026-0012',
+          freightRevenue: 6800,
+          tripExpense: 650,
+          status: 'Scheduled',
+          notes: 'Morning 08:30 AM loading dock bay #2'
+        }
+      ]);
+    }
+
+    const fuelCount = await VehicleFuel.countDocuments();
+    if (fuelCount === 0 || forceReset) {
+      await VehicleFuel.create([
+        {
+          vehicleId: v1._id.toString(),
+          registrationNumber: v1.registrationNumber,
+          vehicleName: v1.vehicleName,
+          date: shiftIsoDate(todayIsoFleet, -1),
+          stationName: 'HPCL Highway Plaza, Chakan',
+          fuelType: 'Diesel',
+          litres: 32.5,
+          ratePerLitre: 94.2,
+          totalCost: 3061.5,
+          odometerKm: 28240,
+          previousOdometerKm: 27710,
+          mileageKmpl: 16.3,
+          fullTank: true,
+          paymentRef: 'UPI-HP-99210',
+          notes: 'Filled prior to Pune–Nashik trip'
+        },
+        {
+          vehicleId: v3._id.toString(),
+          registrationNumber: v3.registrationNumber,
+          vehicleName: v3.vehicleName,
+          date: shiftIsoDate(todayIsoFleet, -3),
+          stationName: 'IndianOil Coco Pump, Bhiwandi',
+          fuelType: 'Diesel',
+          litres: 68,
+          ratePerLitre: 93.8,
+          totalCost: 6378.4,
+          odometerKm: 76310,
+          previousOdometerKm: 75700,
+          mileageKmpl: 9.0,
+          fullTank: true,
+          paymentRef: 'FASTAG-IOC-4412',
+          notes: 'Surat trunk route full-tank fill'
+        },
+        {
+          vehicleId: v2._id.toString(),
+          registrationNumber: v2.registrationNumber,
+          vehicleName: v2.vehicleName,
+          date: shiftIsoDate(todayIsoFleet, -6),
+          stationName: 'BPCL Express Fuel, Kochi',
+          fuelType: 'Diesel',
+          litres: 28,
+          ratePerLitre: 95.1,
+          totalCost: 2662.8,
+          odometerKm: 43800,
+          previousOdometerKm: 43390,
+          mileageKmpl: 14.6,
+          fullTank: true,
+          paymentRef: 'CASH-BP-1092',
+          notes: 'Monthly efficiency within spec'
+        },
+        {
+          vehicleId: v5._id.toString(),
+          registrationNumber: v5.registrationNumber,
+          vehicleName: v5.vehicleName,
+          date: shiftIsoDate(todayIsoFleet, -8),
+          stationName: 'Mahanagar Gas CNG Pump, Andheri',
+          fuelType: 'CNG',
+          litres: 14.2,
+          ratePerLitre: 79.5,
+          totalCost: 1128.9,
+          odometerKm: 11210,
+          previousOdometerKm: 10910,
+          mileageKmpl: 21.1,
+          fullTank: true,
+          paymentRef: 'UPI-MGL-7821',
+          notes: 'Best cost/km van in fleet'
+        }
+      ]);
+    }
+  }
+
+  // Migrate existing persisted users from legacy ['ALL'] bug when not explicitly Business Owner / Custom
+  if (!forceReset && userCount > 0) {
+    const allUsers = await User.find();
+    for (const u of allUsers) {
+      if (u.role !== 'Business Owner' && !u.useCustomPermissions && Array.isArray(u.permissions) && u.permissions.includes('ALL')) {
+        u.permissions = getDefaultPermissionsForRole(u.role);
+        await u.save();
+      }
+    }
+  }
 }
 
 // ----------------------------------------------------
@@ -1090,16 +2418,24 @@ app.post('/api/auth/register', async (req: Request, res: Response) => {
     const existing = await User.findOne({ email: email.toLowerCase().trim() });
     if (existing) return res.status(400).json({ error: 'User already exists with this email' });
 
+    await ensureDefaultRoles();
+    const userCount = await User.countDocuments();
+    // Prevent public privilege escalation when accounts already exist
+    const safeRole = userCount === 0 ? 'Business Owner' : role === 'Viewer' || role === 'Sales Staff' ? role : 'Sales Staff';
+    const roleDoc: any = await Role.findOne({ name: safeRole }).lean();
+    const rolePerms = roleDoc ? normalizePermissionList(roleDoc.permissions) : getDefaultPermissionsForRole(safeRole);
+
     const hashedPassword = await bcrypt.hash(password, 10);
     const user = await User.create({
       name: name.trim(),
       email: email.toLowerCase().trim(),
       password: hashedPassword,
-      role: role || 'Administrator',
-      permissions: ['ALL']
+      role: safeRole,
+      useCustomPermissions: false,
+      permissions: rolePerms
     });
 
-    await logAudit(req, 'CREATE', 'User', user._id.toString(), { name, email, role });
+    await logAudit(req, 'CREATE', 'User', user._id.toString(), { name, email, role: safeRole });
     res.status(201).json({ message: 'User registered successfully', userId: user._id });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -1108,15 +2444,23 @@ app.post('/api/auth/register', async (req: Request, res: Response) => {
 
 app.post('/api/auth/login', async (req: Request, res: Response) => {
   try {
-    const { email, password } = req.body;
-    const user = await User.findOne({ email: (email || '').toLowerCase().trim() });
-    if (!user || !user.isActive) return res.status(401).json({ error: 'Invalid credentials or inactive account' });
+    const email = typeof req.body?.email === 'string' ? req.body.email.toLowerCase().trim() : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (!email || !password) {
+      return res.status(400).json({ error: 'Email and password are required' });
+    }
+    const user: any = await User.findOne({ email });
+    if (!user) return res.status(401).json({ error: 'Invalid email or password' });
+    if (user.isActive === false) return res.status(401).json({ error: 'Account deactivated — contact Business Owner' });
 
     const isMatch = await bcrypt.compare(password, user.password);
-    if (!isMatch) return res.status(401).json({ error: 'Invalid credentials' });
+    if (!isMatch) return res.status(401).json({ error: 'Invalid email or password' });
+
+    await ensureDefaultRoles();
+    const authCtx = await resolveUserAuthContext(user);
 
     const accessToken = jwt.sign(
-      { userId: user._id, email: user.email, role: user.role, name: user.name },
+      { userId: user._id, email: user.email, role: user.role, name: user.name, permissions: authCtx.permissions },
       JWT_SECRET,
       { expiresIn: '1d' }
     );
@@ -1125,12 +2469,19 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
     user.refreshToken = refreshToken;
     await user.save();
 
-    await logAudit(req, 'LOGIN', 'User', user._id.toString(), { email: user.email });
+    await logAudit(req, 'LOGIN', 'User', user._id.toString(), { email: user.email, role: user.role });
 
     res.json({
       accessToken,
       refreshToken,
-      user: { id: user._id, name: user.name, email: user.email, role: user.role, permissions: user.permissions }
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        useCustomPermissions: authCtx.useCustomPermissions,
+        permissions: authCtx.permissions
+      }
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -1143,16 +2494,37 @@ app.post('/api/auth/refresh', async (req: Request, res: Response) => {
     if (!refreshToken) return res.status(401).json({ error: 'Refresh token required' });
 
     jwt.verify(refreshToken, JWT_REFRESH_SECRET, async (err: any, payload: any) => {
-      if (err) return res.status(403).json({ error: 'Invalid refresh token' });
-      const user = await User.findById(payload.userId);
-      if (!user || user.refreshToken !== refreshToken) return res.status(403).json({ error: 'Token mismatch' });
+      if (err) return res.status(401).json({ error: 'Invalid refresh token' });
+      const user: any = await User.findById(payload.userId);
+      if (!user || user.isActive === false || user.refreshToken !== refreshToken) {
+        return res.status(401).json({ error: 'Session expired or account inactive' });
+      }
 
+      const authCtx = await resolveUserAuthContext(user);
       const accessToken = jwt.sign(
-        { userId: user._id, email: user.email, role: user.role, name: user.name },
+        { userId: user._id, email: user.email, role: user.role, name: user.name, permissions: authCtx.permissions },
         JWT_SECRET,
         { expiresIn: '1d' }
       );
       res.json({ accessToken });
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/auth/me', authenticateToken, async (req: Request, res: Response) => {
+  try {
+    const u = (req as any).user;
+    const roleDoc = await Role.findOne({ name: u.role }).lean();
+    res.json({
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      role: u.role,
+      useCustomPermissions: Boolean(u.useCustomPermissions),
+      permissions: u.permissions,
+      roleDetails: roleDoc || DEFAULT_ROLES.find((r) => r.name === u.role) || null
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -1167,15 +2539,16 @@ app.get('/api/search', authenticateToken, async (req: Request, res: Response) =>
     const q = String(req.query.q || '').trim();
     if (!q) return res.json([]);
     const rx = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    const u = (req as any).user;
 
     const [customers, suppliers, products, services, sales, purchases, employees] = await Promise.all([
-      Customer.find({ $or: [{ name: rx }, { phone: rx }, { email: rx }] }).limit(4).lean(),
-      Supplier.find({ $or: [{ name: rx }, { phone: rx }] }).limit(4).lean(),
-      Product.find({ $or: [{ name: rx }, { code: rx }, { category: rx }] }).limit(4).lean(),
-      Service.find({ $or: [{ name: rx }, { code: rx }] }).limit(3).lean(),
-      Sale.find({ $or: [{ invoiceNumber: rx }, { customerName: rx }] }).limit(4).lean(),
-      Purchase.find({ $or: [{ purchaseInvoiceNumber: rx }, { supplierName: rx }] }).limit(4).lean(),
-      Employee.find({ $or: [{ name: rx }, { designation: rx }] }).limit(3).lean()
+      hasPermission(u, 'customers', 'view') ? Customer.find({ $or: [{ name: rx }, { phone: rx }, { email: rx }] }).limit(4).lean() : [],
+      hasPermission(u, 'suppliers', 'view') ? Supplier.find({ $or: [{ name: rx }, { phone: rx }] }).limit(4).lean() : [],
+      hasPermission(u, 'products', 'view') ? Product.find({ $or: [{ name: rx }, { code: rx }, { category: rx }] }).limit(4).lean() : [],
+      hasPermission(u, 'services', 'view') ? Service.find({ $or: [{ name: rx }, { code: rx }] }).limit(3).lean() : [],
+      hasPermission(u, 'sales', 'view') ? Sale.find({ $or: [{ invoiceNumber: rx }, { customerName: rx }] }).limit(4).lean() : [],
+      hasPermission(u, 'purchases', 'view') ? Purchase.find({ $or: [{ purchaseInvoiceNumber: rx }, { supplierName: rx }] }).limit(4).lean() : [],
+      hasPermission(u, 'staff', 'view') ? Employee.find({ $or: [{ name: rx }, { designation: rx }] }).limit(3).lean() : []
     ]);
 
     const results = [
@@ -1193,8 +2566,21 @@ app.get('/api/search', authenticateToken, async (req: Request, res: Response) =>
   }
 });
 
-app.get('/api/dashboard/stats', authenticateToken, async (req: Request, res: Response) => {
+app.get('/api/dashboard/stats', authenticateToken, requireAnyPermission([['dashboard', 'view'], ['reports', 'view']]), async (req: Request, res: Response) => {
   try {
+    const caller = (req as any).user;
+    const canSales = hasPermission(caller, 'sales', 'view');
+    const canPurchases = hasPermission(caller, 'purchases', 'view');
+    const canFinance = hasPermission(caller, 'reports', 'view');
+    const canExpenses = hasPermission(caller, 'expenses', 'view');
+    const canAccounts = hasPermission(caller, 'accounts', 'view');
+    const canCustomers = hasPermission(caller, 'customers', 'view');
+    const canSuppliers = hasPermission(caller, 'suppliers', 'view');
+    const canProducts = hasAnyPermission(caller, [['products', 'view'], ['inventory', 'view']]);
+    const canFleet = hasPermission(caller, 'vehicles', 'view');
+    const canTeamAtt = isAttendanceTeamScope(caller);
+    const canStaffView = hasPermission(caller, 'staff', 'view');
+
     const [
       totalSalesAgg,
       totalPurchasesAgg,
@@ -1211,24 +2597,31 @@ app.get('/api/dashboard/stats', authenticateToken, async (req: Request, res: Res
       accounts,
       recentSales,
       recentPurchases,
-      monthlySales
+      monthlySales,
+      activeEmployeesCount,
+      todayAttendanceDocs,
+      pendingLeavesCount,
+      pendingRegularizationsCount,
+      allVehicles,
+      activeTripsCount,
+      openServicesCount
     ] = await Promise.all([
-      Sale.aggregate([{ $group: { _id: null, total: { $sum: '$grandTotal' }, paid: { $sum: '$amountPaid' }, due: { $sum: '$balanceDue' } } }]),
-      Purchase.aggregate([{ $group: { _id: null, total: { $sum: '$grandTotal' }, paid: { $sum: '$amountPaid' }, due: { $sum: '$balanceDue' } } }]),
-      Expense.aggregate([{ $group: { _id: null, total: { $sum: '$amount' } } }]),
-      Income.aggregate([{ $group: { _id: null, total: { $sum: '$amount' } } }]),
-      Customer.countDocuments(),
-      Supplier.countDocuments(),
-      Product.countDocuments(),
-      Product.find({ $expr: { $lte: ['$currentStock', '$minimumStock'] } }).limit(10),
-      Sale.countDocuments({ paymentStatus: { $ne: 'Paid' } }),
-      Salary.countDocuments({ status: 'Pending' }),
-      Customer.aggregate([{ $group: { _id: null, total: { $sum: '$currentBalance' } } }]),
-      Supplier.aggregate([{ $group: { _id: null, total: { $sum: '$currentBalance' } } }]),
-      Account.find(),
-      Sale.find().sort({ invoiceDate: -1, createdAt: -1 }).limit(6),
-      Purchase.find().sort({ purchaseDate: -1, createdAt: -1 }).limit(6),
-      Sale.aggregate([
+      canSales || canFinance ? Sale.aggregate([{ $group: { _id: null, total: { $sum: '$grandTotal' }, paid: { $sum: '$amountPaid' }, due: { $sum: '$balanceDue' } } }]) : [],
+      canPurchases || canFinance ? Purchase.aggregate([{ $group: { _id: null, total: { $sum: '$grandTotal' }, paid: { $sum: '$amountPaid' }, due: { $sum: '$balanceDue' } } }]) : [],
+      canFinance || canExpenses ? Expense.aggregate([{ $group: { _id: null, total: { $sum: '$amount' } } }]) : [],
+      canFinance ? Income.aggregate([{ $group: { _id: null, total: { $sum: '$amount' } } }]) : [],
+      canCustomers ? Customer.countDocuments() : 0,
+      canSuppliers ? Supplier.countDocuments() : 0,
+      canProducts ? Product.countDocuments() : 0,
+      canProducts ? Product.find({ $expr: { $lte: ['$currentStock', '$minimumStock'] } }).limit(10) : [],
+      canSales ? Sale.countDocuments({ paymentStatus: { $ne: 'Paid' } }) : 0,
+      canStaffView ? Salary.countDocuments({ status: 'Pending' }) : 0,
+      canSales || canCustomers || canFinance ? Customer.aggregate([{ $group: { _id: null, total: { $sum: '$currentBalance' } } }]) : [],
+      canPurchases || canSuppliers || canFinance ? Supplier.aggregate([{ $group: { _id: null, total: { $sum: '$currentBalance' } } }]) : [],
+      canAccounts ? Account.find() : [],
+      canSales ? Sale.find().sort({ invoiceDate: -1, createdAt: -1 }).limit(6) : [],
+      canPurchases ? Purchase.find().sort({ purchaseDate: -1, createdAt: -1 }).limit(6) : [],
+      canSales ? Sale.aggregate([
         { $match: { invoiceDate: { $ne: null } } },
         {
           $group: {
@@ -1240,24 +2633,51 @@ app.get('/api/dashboard/stats', authenticateToken, async (req: Request, res: Res
         { $sort: { _id: -1 } },
         { $limit: 6 },
         { $sort: { _id: 1 } }
-      ])
+      ]) : [],
+      canTeamAtt ? Employee.countDocuments({ status: 'Active' }) : 0,
+      canTeamAtt ? Attendance.find({ date: toLocalIsoDate() }).lean() : [],
+      canTeamAtt ? LeaveRequest.countDocuments({ status: 'Pending' }) : 0,
+      canTeamAtt ? AttendanceRegularization.countDocuments({ status: 'Pending' }) : 0,
+      canFleet ? Vehicle.find().select('status').lean() : [],
+      canFleet ? VehicleTrip.countDocuments({ status: { $in: ['In Transit', 'Scheduled'] } }) : 0,
+      canFleet ? VehicleService.countDocuments({ status: { $ne: 'Completed' } }) : 0
     ]);
 
-    const cashInHand = accounts.filter(a => a.accountType === 'Cash').reduce((sum, a) => sum + a.balance, 0);
-    const bankBalance = accounts.filter(a => a.accountType === 'Bank').reduce((sum, a) => sum + a.balance, 0);
-    const onlineBalance = accounts.filter(a => a.accountType === 'UPI' || a.accountType === 'Online').reduce((sum, a) => sum + a.balance, 0);
+    const todayStr = toLocalIsoDate();
+    const attCounts = {
+      present: 0, late: 0, wfh: 0, halfDay: 0, onLeave: 0, absent: 0, onDuty: 0, holiday: 0, weekOff: 0
+    };
+    for (const r of todayAttendanceDocs as any[]) {
+      if (r.status === 'Present') attCounts.present++;
+      else if (r.status === 'Late') attCounts.late++;
+      else if (r.status === 'WFH') attCounts.wfh++;
+      else if (r.status === 'Half Day') attCounts.halfDay++;
+      else if (r.status === 'On Leave') attCounts.onLeave++;
+      else if (r.status === 'Absent') attCounts.absent++;
+      else if (r.status === 'On Duty') attCounts.onDuty++;
+      else if (r.status === 'Holiday') attCounts.holiday++;
+      else if (r.status === 'Week Off') attCounts.weekOff++;
+    }
+    const markedToday = todayAttendanceDocs.length;
+    const unmarkedToday = canTeamAtt ? Math.max(0, activeEmployeesCount - markedToday) : 0;
+    const inToday = attCounts.present + attCounts.late + attCounts.wfh + attCounts.onDuty + attCounts.halfDay * 0.5;
+    const attendanceRate = canTeamAtt && activeEmployeesCount > 0 ? Math.round((inToday / activeEmployeesCount) * 1000) / 10 : 0;
 
-    const totalSalesAmount = totalSalesAgg[0]?.total || 0;
-    const totalPurchasesAmount = totalPurchasesAgg[0]?.total || 0;
-    const totalExpenseAmount = totalExpensesAgg[0]?.total || 0;
-    const totalIncomeAmount = totalIncomesAgg[0]?.total || 0;
-    const grossProfit = totalSalesAmount - totalPurchasesAmount;
-    const netProfit = grossProfit + totalIncomeAmount - totalExpenseAmount;
+    const cashInHand = (accounts as any[]).filter(a => a.accountType === 'Cash').reduce((sum, a) => sum + a.balance, 0);
+    const bankBalance = (accounts as any[]).filter(a => a.accountType === 'Bank').reduce((sum, a) => sum + a.balance, 0);
+    const onlineBalance = (accounts as any[]).filter(a => a.accountType === 'UPI' || a.accountType === 'Online').reduce((sum, a) => sum + a.balance, 0);
+
+    const totalSalesAmount = (totalSalesAgg as any[])[0]?.total || 0;
+    const totalPurchasesAmount = (totalPurchasesAgg as any[])[0]?.total || 0;
+    const totalExpenseAmount = (totalExpensesAgg as any[])[0]?.total || 0;
+    const totalIncomeAmount = (totalIncomesAgg as any[])[0]?.total || 0;
+    const grossProfit = canFinance ? totalSalesAmount - totalPurchasesAmount : 0;
+    const netProfit = canFinance ? grossProfit + totalIncomeAmount - totalExpenseAmount : 0;
 
     res.json({
       totalSales: totalSalesAmount,
       totalPurchases: totalPurchasesAmount,
-      totalRevenue: totalSalesAmount + totalIncomeAmount,
+      totalRevenue: canFinance || canSales ? totalSalesAmount + totalIncomeAmount : 0,
       totalExpenses: totalExpenseAmount,
       grossProfit,
       netProfit,
@@ -1268,8 +2688,29 @@ app.get('/api/dashboard/stats', authenticateToken, async (req: Request, res: Res
       lowStockList,
       unpaidSalesCount,
       pendingSalariesCount,
-      customerOutstanding: custBalanceAgg[0]?.total || 0,
-      supplierOutstanding: suppBalanceAgg[0]?.total || 0,
+      pendingLeavesCount,
+      pendingRegularizationsCount,
+      attendanceToday: canTeamAtt
+        ? {
+            date: todayStr,
+            totalActive: activeEmployeesCount,
+            ...attCounts,
+            unmarked: unmarkedToday,
+            attendanceRate
+          }
+        : undefined,
+      fleetSummary: canFleet
+        ? {
+            totalVehicles: (allVehicles as any[]).length,
+            active: (allVehicles as any[]).filter((v) => v.status === 'Active').length,
+            onTrip: (allVehicles as any[]).filter((v) => v.status === 'On Trip').length,
+            maintenance: (allVehicles as any[]).filter((v) => v.status === 'Under Maintenance').length,
+            activeTrips: activeTripsCount,
+            openServices: openServicesCount
+          }
+        : undefined,
+      customerOutstanding: (custBalanceAgg as any[])[0]?.total || 0,
+      supplierOutstanding: (suppBalanceAgg as any[])[0]?.total || 0,
       cashInHand,
       bankBalance,
       onlinePaymentBalance: onlineBalance,
@@ -1283,59 +2724,270 @@ app.get('/api/dashboard/stats', authenticateToken, async (req: Request, res: Res
 });
 
 // ----------------------------------------------------
-// Users CRUD (Team Management in Settings)
+// Roles & Permissions Management (RBAC)
 // ----------------------------------------------------
-app.get('/api/users', authenticateToken, async (req, res) => {
-  const users = await User.find().select('-password -refreshToken').sort({ createdAt: -1 });
-  res.json(users);
+app.get('/api/roles/catalog', authenticateToken, (_req, res) => {
+  res.json(PERMISSION_MODULES);
 });
-app.post('/api/users', authenticateToken, async (req, res) => {
+
+app.get('/api/roles', authenticateToken, requireAnyPermission([['team-users', 'view'], ['settings', 'view']]), async (_req, res) => {
   try {
-    const { name, email, password, role, isActive } = req.body;
+    await ensureDefaultRoles();
+    const [roles, users] = await Promise.all([
+      Role.find().sort({ level: -1, name: 1 }).lean(),
+      User.find().select('role').lean()
+    ]);
+    const counts = new Map<string, number>();
+    for (const u of users as any[]) {
+      counts.set(u.role, (counts.get(u.role) || 0) + 1);
+    }
+    res.json(roles.map((r: any) => ({ ...r, userCount: counts.get(r.name) || 0 })));
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+
+app.post('/api/roles', authenticateToken, requirePermission('team-users', 'manage'), async (req, res) => {
+  try {
+    const name = String(req.body.name || '').trim();
+    if (!name) return res.status(400).json({ error: 'Role name is required' });
+    const existing = await Role.findOne({ name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') });
+    if (existing) return res.status(400).json({ error: `Role "${name}" already exists` });
+
+    const permissions = normalizePermissionList(req.body.permissions);
+    const created = await Role.create({
+      name,
+      description: String(req.body.description || '').trim(),
+      color: req.body.color || 'indigo',
+      level: Number(req.body.level ?? 45),
+      isSystem: false,
+      permissions
+    });
+    await logAudit(req, 'CREATE', 'Role', created._id.toString(), { name: created.name, count: permissions.length });
+    res.status(201).json({ ...created.toObject(), userCount: 0 });
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+
+app.put('/api/roles/:id', authenticateToken, requirePermission('team-users', 'manage'), async (req, res) => {
+  try {
+    const roleDoc: any = await Role.findById(req.params.id);
+    if (!roleDoc) return res.status(404).json({ error: 'Role not found' });
+
+    const oldName = roleDoc.name;
+    const isOwnerRole = oldName === 'Business Owner';
+
+    if (isOwnerRole && req.body.name && req.body.name.trim() !== 'Business Owner') {
+      return res.status(400).json({ error: 'Cannot rename the Business Owner role' });
+    }
+
+    const nextName = !isOwnerRole && !roleDoc.isSystem && req.body.name ? String(req.body.name).trim() : oldName;
+    if (nextName !== oldName) {
+      const dup = await Role.findOne({ _id: { $ne: roleDoc._id }, name: new RegExp(`^${nextName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') });
+      if (dup) return res.status(400).json({ error: `Role "${nextName}" already exists` });
+    }
+
+    const nextPermissions = isOwnerRole
+      ? ['ALL']
+      : req.body.permissions !== undefined
+      ? normalizePermissionList(req.body.permissions)
+      : roleDoc.permissions;
+
+    roleDoc.name = nextName;
+    if (req.body.description !== undefined) roleDoc.description = String(req.body.description).trim();
+    if (req.body.color !== undefined) roleDoc.color = req.body.color;
+    if (req.body.level !== undefined) roleDoc.level = Number(req.body.level);
+    roleDoc.permissions = nextPermissions;
+    roleDoc.updatedAt = new Date();
+    await roleDoc.save();
+
+    if (nextName !== oldName) {
+      await User.updateMany({ role: oldName }, { $set: { role: nextName } });
+    }
+    await User.updateMany(
+      { role: nextName, useCustomPermissions: { $ne: true } },
+      { $set: { permissions: nextPermissions } }
+    );
+
+    const userCount = await User.countDocuments({ role: nextName });
+    await logAudit(req, 'UPDATE', 'Role', roleDoc._id.toString(), { name: nextName, permissionCount: nextPermissions.length });
+    res.json({ ...roleDoc.toObject(), userCount });
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+
+app.delete('/api/roles/:id', authenticateToken, requirePermission('team-users', 'manage'), async (req, res) => {
+  try {
+    const roleDoc: any = await Role.findById(req.params.id);
+    if (!roleDoc) return res.status(404).json({ error: 'Role not found' });
+    if (roleDoc.isSystem || roleDoc.name === 'Business Owner') {
+      return res.status(400).json({ error: 'Built-in system roles cannot be deleted' });
+    }
+    const assignedCount = await User.countDocuments({ role: roleDoc.name });
+    if (assignedCount > 0) {
+      return res.status(400).json({ error: `Cannot delete role "${roleDoc.name}": ${assignedCount} user(s) still assigned to it` });
+    }
+    await Role.findByIdAndDelete(req.params.id);
+    await logAudit(req, 'DELETE', 'Role', req.params.id, { name: roleDoc.name });
+    res.json({ message: 'Custom role deleted successfully' });
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+
+app.post('/api/roles/reset', authenticateToken, requirePermission('team-users', 'manage'), async (req, res) => {
+  try {
+    for (const def of DEFAULT_ROLES) {
+      await Role.findOneAndUpdate(
+        { name: def.name },
+        {
+          $set: {
+            description: def.description,
+            color: def.color,
+            level: def.level,
+            isSystem: true,
+            permissions: def.permissions,
+            updatedAt: new Date()
+          }
+        },
+        { upsert: true }
+      );
+      await User.updateMany(
+        { role: def.name, useCustomPermissions: { $ne: true } },
+        { $set: { permissions: def.permissions } }
+      );
+    }
+    await logAudit(req, 'UPDATE', 'Role', 'SYSTEM_RESET', { message: 'Restored default permissions on system roles' });
+    const roles = await Role.find().sort({ level: -1, name: 1 }).lean();
+    res.json(roles);
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+
+// ----------------------------------------------------
+// Users CRUD (Team Management & RBAC Assignment)
+// ----------------------------------------------------
+app.get('/api/users', authenticateToken, requirePermission('team-users', 'view'), async (_req, res) => {
+  const [users, roles] = await Promise.all([
+    User.find().select('-password -refreshToken').sort({ createdAt: -1 }).lean(),
+    Role.find().lean()
+  ]);
+  const catalog = roles.length > 0 ? (roles as any[]) : DEFAULT_ROLES;
+  res.json(
+    users.map((u: any) => ({
+      ...u,
+      permissions: resolveEffectivePermissions(u, catalog)
+    }))
+  );
+});
+
+app.post('/api/users', authenticateToken, requirePermission('team-users', 'create'), async (req, res) => {
+  try {
+    const caller = (req as any).user;
+    const { name, email, password, role, isActive, useCustomPermissions, permissions } = req.body;
+    const targetRole = String(role || 'Sales Staff').trim();
+
+    if (targetRole === 'Business Owner' && caller.role !== 'Business Owner') {
+      return res.status(403).json({ error: 'Only a Business Owner can create another Business Owner account' });
+    }
+
     const existing = await User.findOne({ email: (email || '').toLowerCase().trim() });
     if (existing) return res.status(400).json({ error: 'Email already in use' });
+
+    const roleDoc: any = await Role.findOne({ name: targetRole }).lean();
+    const rolePerms = roleDoc ? normalizePermissionList(roleDoc.permissions) : getDefaultPermissionsForRole(targetRole);
+    const canOverride = Boolean(useCustomPermissions) && hasPermission(caller, 'team-users', 'manage') && targetRole !== 'Business Owner';
+    const effectivePerms = targetRole === 'Business Owner' ? ['ALL'] : canOverride ? normalizePermissionList(permissions) : rolePerms;
+
     const hashedPassword = await bcrypt.hash(password || 'user123', 10);
     const user = await User.create({
       name,
       email: email.toLowerCase().trim(),
       password: hashedPassword,
-      role: role || 'Staff',
+      role: targetRole,
       isActive: isActive !== undefined ? isActive : true,
-      permissions: ['ALL']
+      useCustomPermissions: canOverride,
+      permissions: effectivePerms
     });
-    await logAudit(req, 'CREATE', 'User', user._id.toString(), { name, email, role });
+    await logAudit(req, 'CREATE', 'User', user._id.toString(), { name, email, role: targetRole, useCustomPermissions: canOverride });
     const obj = user.toObject();
     delete (obj as any).password;
     delete (obj as any).refreshToken;
     res.status(201).json(obj);
   } catch (err: any) { res.status(400).json({ error: err.message }); }
 });
-app.put('/api/users/:id', authenticateToken, async (req, res) => {
+
+app.put('/api/users/:id', authenticateToken, requirePermission('team-users', 'edit'), async (req, res) => {
   try {
+    const caller = (req as any).user;
+    const existing: any = await User.findById(req.params.id);
+    if (!existing) return res.status(404).json({ error: 'User not found' });
+
+    const nextRole = req.body.role !== undefined ? String(req.body.role).trim() : existing.role;
+    if ((existing.role === 'Business Owner' || nextRole === 'Business Owner') && caller.role !== 'Business Owner') {
+      return res.status(403).json({ error: 'Only a Business Owner can modify or assign the Business Owner role' });
+    }
+
+    const isSelf = String(caller.userId) === String(req.params.id);
+    if (isSelf && req.body.isActive === false) {
+      return res.status(400).json({ error: 'You cannot deactivate your own currently signed-in account' });
+    }
+    if (existing.role === 'Business Owner' && (nextRole !== 'Business Owner' || req.body.isActive === false)) {
+      const activeOwners = await User.countDocuments({ role: 'Business Owner', isActive: true, _id: { $ne: existing._id } });
+      if (activeOwners === 0) {
+        return res.status(400).json({ error: 'At least one active Business Owner account must remain' });
+      }
+    }
+
     const update: any = {
       name: req.body.name,
       email: req.body.email?.toLowerCase().trim(),
-      role: req.body.role,
+      role: nextRole,
       isActive: req.body.isActive
     };
+
+    const roleDoc: any = await Role.findOne({ name: nextRole }).lean();
+    const rolePerms = roleDoc ? normalizePermissionList(roleDoc.permissions) : getDefaultPermissionsForRole(nextRole);
+
+    if (nextRole === 'Business Owner') {
+      update.useCustomPermissions = false;
+      update.permissions = ['ALL'];
+    } else if (req.body.useCustomPermissions !== undefined || req.body.permissions !== undefined) {
+      if (!hasPermission(caller, 'team-users', 'manage')) {
+        return res.status(403).json({ error: 'Managing custom per-user permissions requires Team Manage Role permission' });
+      }
+      const nextCustom = Boolean(req.body.useCustomPermissions ?? existing.useCustomPermissions);
+      update.useCustomPermissions = nextCustom;
+      update.permissions = nextCustom ? normalizePermissionList(req.body.permissions ?? existing.permissions) : rolePerms;
+    } else if (req.body.role !== undefined && !existing.useCustomPermissions) {
+      update.permissions = rolePerms;
+    }
+
     if (req.body.password && req.body.password.trim()) {
       update.password = await bcrypt.hash(req.body.password, 10);
     }
     Object.keys(update).forEach(k => update[k] === undefined && delete update[k]);
-    const user = await User.findByIdAndUpdate(req.params.id, update, { returnDocument: 'after' }).select('-password -refreshToken');
+    const user: any = await User.findByIdAndUpdate(req.params.id, update, { returnDocument: 'after' }).select('-password -refreshToken').lean();
     if (!user) return res.status(404).json({ error: 'User not found' });
-    await logAudit(req, 'UPDATE', 'User', req.params.id, { name: update.name, role: update.role, isActive: update.isActive });
-    res.json(user);
+
+    const resolved = await resolveUserAuthContext(user);
+    await logAudit(req, 'UPDATE', 'User', req.params.id, { name: update.name || user.name, role: user.role, isActive: user.isActive, useCustomPermissions: user.useCustomPermissions });
+    res.json({ ...user, permissions: resolved.permissions });
   } catch (err: any) { res.status(400).json({ error: err.message }); }
 });
-app.delete('/api/users/:id', authenticateToken, async (req, res) => {
+
+app.delete('/api/users/:id', authenticateToken, requirePermission('team-users', 'delete'), async (req, res) => {
   try {
-    const currentUserId = (req as any).user?.userId;
-    if (String(currentUserId) === String(req.params.id)) {
+    const caller = (req as any).user;
+    if (String(caller.userId) === String(req.params.id)) {
       return res.status(400).json({ error: 'You cannot delete the currently signed-in account' });
     }
+    const target: any = await User.findById(req.params.id);
+    if (!target) return res.status(404).json({ error: 'User not found' });
+    if (target.role === 'Business Owner') {
+      if (caller.role !== 'Business Owner') {
+        return res.status(403).json({ error: 'Only a Business Owner can remove a Business Owner account' });
+      }
+      const otherOwners = await User.countDocuments({ role: 'Business Owner', isActive: true, _id: { $ne: target._id } });
+      if (otherOwners === 0) {
+        return res.status(400).json({ error: 'Cannot delete the last active Business Owner account' });
+      }
+    }
     await User.findByIdAndDelete(req.params.id);
-    await logAudit(req, 'DELETE', 'User', req.params.id);
+    await logAudit(req, 'DELETE', 'User', req.params.id, { name: target.name, email: target.email });
     res.json({ message: 'User deleted successfully' });
   } catch (err: any) { res.status(400).json({ error: err.message }); }
 });
@@ -1343,10 +2995,10 @@ app.delete('/api/users/:id', authenticateToken, async (req, res) => {
 // ----------------------------------------------------
 // Customers CRUD
 // ----------------------------------------------------
-app.get('/api/customers', authenticateToken, async (req, res) => {
+app.get('/api/customers', authenticateToken, requireAnyPermission([['customers', 'view'], ['sales', 'view'], ['payments', 'view']]), async (req, res) => {
   res.json(await Customer.find().sort({ createdAt: -1 }));
 });
-app.post('/api/customers', authenticateToken, async (req, res) => {
+app.post('/api/customers', authenticateToken, requirePermission('customers', 'create'), async (req, res) => {
   try {
     const payload = {
       ...req.body,
@@ -1358,7 +3010,7 @@ app.post('/api/customers', authenticateToken, async (req, res) => {
     res.status(201).json(item);
   } catch (err: any) { res.status(400).json({ error: err.message }); }
 });
-app.put('/api/customers/:id', authenticateToken, async (req, res) => {
+app.put('/api/customers/:id', authenticateToken, requirePermission('customers', 'edit'), async (req, res) => {
   try {
     const item = await Customer.findByIdAndUpdate(req.params.id, req.body, { returnDocument: 'after' });
     if (!item) return res.status(404).json({ error: 'Customer not found' });
@@ -1366,7 +3018,7 @@ app.put('/api/customers/:id', authenticateToken, async (req, res) => {
     res.json(item);
   } catch (err: any) { res.status(400).json({ error: err.message }); }
 });
-app.delete('/api/customers/:id', authenticateToken, async (req, res) => {
+app.delete('/api/customers/:id', authenticateToken, requirePermission('customers', 'delete'), async (req, res) => {
   try {
     await Customer.findByIdAndDelete(req.params.id);
     await logAudit(req, 'DELETE', 'Customer', req.params.id);
@@ -1377,10 +3029,10 @@ app.delete('/api/customers/:id', authenticateToken, async (req, res) => {
 // ----------------------------------------------------
 // Suppliers CRUD
 // ----------------------------------------------------
-app.get('/api/suppliers', authenticateToken, async (req, res) => {
+app.get('/api/suppliers', authenticateToken, requireAnyPermission([['suppliers', 'view'], ['purchases', 'view'], ['payments', 'view'], ['vehicles', 'view']]), async (req, res) => {
   res.json(await Supplier.find().sort({ createdAt: -1 }));
 });
-app.post('/api/suppliers', authenticateToken, async (req, res) => {
+app.post('/api/suppliers', authenticateToken, requirePermission('suppliers', 'create'), async (req, res) => {
   try {
     const payload = {
       ...req.body,
@@ -1392,7 +3044,7 @@ app.post('/api/suppliers', authenticateToken, async (req, res) => {
     res.status(201).json(item);
   } catch (err: any) { res.status(400).json({ error: err.message }); }
 });
-app.put('/api/suppliers/:id', authenticateToken, async (req, res) => {
+app.put('/api/suppliers/:id', authenticateToken, requirePermission('suppliers', 'edit'), async (req, res) => {
   try {
     const item = await Supplier.findByIdAndUpdate(req.params.id, req.body, { returnDocument: 'after' });
     if (!item) return res.status(404).json({ error: 'Supplier not found' });
@@ -1400,7 +3052,7 @@ app.put('/api/suppliers/:id', authenticateToken, async (req, res) => {
     res.json(item);
   } catch (err: any) { res.status(400).json({ error: err.message }); }
 });
-app.delete('/api/suppliers/:id', authenticateToken, async (req, res) => {
+app.delete('/api/suppliers/:id', authenticateToken, requirePermission('suppliers', 'delete'), async (req, res) => {
   try {
     await Supplier.findByIdAndDelete(req.params.id);
     await logAudit(req, 'DELETE', 'Supplier', req.params.id);
@@ -1411,22 +3063,22 @@ app.delete('/api/suppliers/:id', authenticateToken, async (req, res) => {
 // ----------------------------------------------------
 // Categories & Brands CRUD
 // ----------------------------------------------------
-app.get('/api/categories', authenticateToken, async (req, res) => { res.json(await Category.find().sort({ name: 1 })); });
-app.post('/api/categories', authenticateToken, async (req, res) => {
+app.get('/api/categories', authenticateToken, requireAnyPermission([['products', 'view'], ['sales', 'view'], ['inventory', 'view']]), async (req, res) => { res.json(await Category.find().sort({ name: 1 })); });
+app.post('/api/categories', authenticateToken, requirePermission('products', 'create'), async (req, res) => {
   try { res.status(201).json(await Category.create(req.body)); }
   catch (err: any) { res.status(400).json({ error: err.message }); }
 });
-app.delete('/api/categories/:id', authenticateToken, async (req, res) => {
+app.delete('/api/categories/:id', authenticateToken, requirePermission('products', 'delete'), async (req, res) => {
   try { await Category.findByIdAndDelete(req.params.id); res.json({ message: 'Category deleted' }); }
   catch (err: any) { res.status(400).json({ error: err.message }); }
 });
 
-app.get('/api/brands', authenticateToken, async (req, res) => { res.json(await Brand.find().sort({ name: 1 })); });
-app.post('/api/brands', authenticateToken, async (req, res) => {
+app.get('/api/brands', authenticateToken, requireAnyPermission([['products', 'view'], ['sales', 'view'], ['inventory', 'view']]), async (req, res) => { res.json(await Brand.find().sort({ name: 1 })); });
+app.post('/api/brands', authenticateToken, requirePermission('products', 'create'), async (req, res) => {
   try { res.status(201).json(await Brand.create(req.body)); }
   catch (err: any) { res.status(400).json({ error: err.message }); }
 });
-app.delete('/api/brands/:id', authenticateToken, async (req, res) => {
+app.delete('/api/brands/:id', authenticateToken, requirePermission('products', 'delete'), async (req, res) => {
   try { await Brand.findByIdAndDelete(req.params.id); res.json({ message: 'Brand deleted' }); }
   catch (err: any) { res.status(400).json({ error: err.message }); }
 });
@@ -1434,10 +3086,10 @@ app.delete('/api/brands/:id', authenticateToken, async (req, res) => {
 // ----------------------------------------------------
 // Products CRUD
 // ----------------------------------------------------
-app.get('/api/products', authenticateToken, async (req, res) => {
+app.get('/api/products', authenticateToken, requireAnyPermission([['products', 'view'], ['sales', 'view'], ['purchases', 'view'], ['inventory', 'view']]), async (req, res) => {
   res.json(await Product.find().sort({ createdAt: -1 }));
 });
-app.post('/api/products', authenticateToken, async (req, res) => {
+app.post('/api/products', authenticateToken, requirePermission('products', 'create'), async (req, res) => {
   try {
     const opening = Number(req.body.openingStock || 0);
     const data = {
@@ -1460,7 +3112,7 @@ app.post('/api/products', authenticateToken, async (req, res) => {
     res.status(201).json(item);
   } catch (err: any) { res.status(400).json({ error: err.message }); }
 });
-app.put('/api/products/:id', authenticateToken, async (req, res) => {
+app.put('/api/products/:id', authenticateToken, requirePermission('products', 'edit'), async (req, res) => {
   try {
     const existing = await Product.findById(req.params.id);
     if (!existing) return res.status(404).json({ error: 'Product not found' });
@@ -1482,7 +3134,7 @@ app.put('/api/products/:id', authenticateToken, async (req, res) => {
     res.json(item);
   } catch (err: any) { res.status(400).json({ error: err.message }); }
 });
-app.delete('/api/products/:id', authenticateToken, async (req, res) => {
+app.delete('/api/products/:id', authenticateToken, requirePermission('products', 'delete'), async (req, res) => {
   try {
     await Product.findByIdAndDelete(req.params.id);
     await logAudit(req, 'DELETE', 'Product', req.params.id);
@@ -1493,17 +3145,17 @@ app.delete('/api/products/:id', authenticateToken, async (req, res) => {
 // ----------------------------------------------------
 // Services CRUD
 // ----------------------------------------------------
-app.get('/api/services', authenticateToken, async (req, res) => {
+app.get('/api/services', authenticateToken, requireAnyPermission([['services', 'view'], ['sales', 'view']]), async (req, res) => {
   res.json(await Service.find().sort({ createdAt: -1 }));
 });
-app.post('/api/services', authenticateToken, async (req, res) => {
+app.post('/api/services', authenticateToken, requirePermission('services', 'create'), async (req, res) => {
   try {
     const item = await Service.create(req.body);
     await logAudit(req, 'CREATE', 'Service', item._id.toString(), { name: item.name, code: item.code });
     res.status(201).json(item);
   } catch (err: any) { res.status(400).json({ error: err.message }); }
 });
-app.put('/api/services/:id', authenticateToken, async (req, res) => {
+app.put('/api/services/:id', authenticateToken, requirePermission('services', 'edit'), async (req, res) => {
   try {
     const item = await Service.findByIdAndUpdate(req.params.id, req.body, { returnDocument: 'after' });
     if (!item) return res.status(404).json({ error: 'Service not found' });
@@ -1511,7 +3163,7 @@ app.put('/api/services/:id', authenticateToken, async (req, res) => {
     res.json(item);
   } catch (err: any) { res.status(400).json({ error: err.message }); }
 });
-app.delete('/api/services/:id', authenticateToken, async (req, res) => {
+app.delete('/api/services/:id', authenticateToken, requirePermission('services', 'delete'), async (req, res) => {
   try {
     await Service.findByIdAndDelete(req.params.id);
     await logAudit(req, 'DELETE', 'Service', req.params.id);
@@ -1522,23 +3174,28 @@ app.delete('/api/services/:id', authenticateToken, async (req, res) => {
 // ----------------------------------------------------
 // Sales CRUD (Standalone MongoDB Safe)
 // ----------------------------------------------------
-app.get('/api/sales', authenticateToken, async (req, res) => {
+app.get('/api/sales', authenticateToken, requireAnyPermission([['sales', 'view'], ['gst', 'view']]), async (req, res) => {
   res.json(await Sale.find().sort({ createdAt: -1 }));
 });
 
-app.post('/api/sales', authenticateToken, async (req, res) => {
+app.post('/api/sales', authenticateToken, requirePermission('sales', 'create'), async (req, res) => {
   try {
     const {
-      customerId, items, subtotal, totalDiscount = 0, totalTax, cgstTotal = 0, sgstTotal = 0, igstTotal = 0,
+      customerId, items, subtotal, totalDiscount = 0, totalTax = 0, cgstTotal = 0, sgstTotal = 0, igstTotal = 0,
       grandTotal, amountPaid = 0, paymentMethod = 'Cash', notes, invoiceDate
     } = req.body;
 
     const paid = Math.max(0, Number(amountPaid));
     const total = Math.max(0, Number(grandTotal));
+    const taxAmount = Math.max(0, Number(totalTax || 0));
     const balanceDue = Math.max(0, Number((total - paid).toFixed(2)));
     const paymentStatus = balanceDue <= 0.01 ? 'Paid' : paid > 0 ? 'Partial' : 'Unpaid';
 
     const settings = await Settings.findOne();
+    const gstEnabled =
+      req.body.gstEnabled !== undefined
+        ? Boolean(req.body.gstEnabled)
+        : taxAmount > 0 || (settings?.gstEnabled ?? true);
     const prefix = settings?.invoicePrefix || 'INV-2026-';
     const invoiceNumber = await generateSequenceNumber(Sale, 'invoiceNumber', prefix);
 
@@ -1554,10 +3211,11 @@ app.post('/api/sales', authenticateToken, async (req, res) => {
       items,
       subtotal,
       totalDiscount,
-      totalTax,
+      totalTax: taxAmount,
       cgstTotal,
       sgstTotal,
       igstTotal,
+      gstEnabled,
       grandTotal: total,
       amountPaid: paid,
       balanceDue,
@@ -1595,8 +3253,8 @@ app.post('/api/sales', authenticateToken, async (req, res) => {
       { accountHead: debitAccount, debit: total, credit: 0 },
       { accountHead: 'Sales Revenue', debit: 0, credit: subtotal }
     ];
-    if (totalTax > 0) {
-      accountingEntries.push({ accountHead: 'Output GST Payable', debit: 0, credit: totalTax });
+    if (taxAmount > 0) {
+      accountingEntries.push({ accountHead: 'Output GST Payable', debit: 0, credit: taxAmount });
     }
     await AccountingService.recordTransaction(invoiceNumber, 'Sale', accountingEntries, `Sales Invoice ${invoiceNumber} for ${customer.name}`);
 
@@ -1614,7 +3272,7 @@ app.post('/api/sales', authenticateToken, async (req, res) => {
   }
 });
 
-app.put('/api/sales/:id', authenticateToken, async (req, res) => {
+app.put('/api/sales/:id', authenticateToken, requirePermission('sales', 'edit'), async (req, res) => {
   try {
     const existing = await Sale.findById(req.params.id);
     if (!existing) return res.status(404).json({ error: 'Sale invoice not found' });
@@ -1666,6 +3324,7 @@ app.put('/api/sales/:id', authenticateToken, async (req, res) => {
     existing.cgstTotal = cgstTotal;
     existing.sgstTotal = sgstTotal;
     existing.igstTotal = igstTotal;
+    if (req.body.gstEnabled !== undefined) existing.gstEnabled = Boolean(req.body.gstEnabled);
     existing.grandTotal = grandTotal;
     existing.amountPaid = amountPaid;
     existing.balanceDue = balanceDue;
@@ -1699,7 +3358,7 @@ app.put('/api/sales/:id', authenticateToken, async (req, res) => {
   }
 });
 
-app.delete('/api/sales/:id', authenticateToken, async (req, res) => {
+app.delete('/api/sales/:id', authenticateToken, requirePermission('sales', 'delete'), async (req, res) => {
   try {
     const sale = await Sale.findById(req.params.id);
     if (!sale) return res.status(404).json({ error: 'Sale invoice not found' });
@@ -1750,23 +3409,29 @@ app.delete('/api/sales/:id', authenticateToken, async (req, res) => {
 // ----------------------------------------------------
 // Purchases CRUD
 // ----------------------------------------------------
-app.get('/api/purchases', authenticateToken, async (req, res) => {
+app.get('/api/purchases', authenticateToken, requireAnyPermission([['purchases', 'view'], ['gst', 'view']]), async (req, res) => {
   res.json(await Purchase.find().sort({ createdAt: -1 }));
 });
 
-app.post('/api/purchases', authenticateToken, async (req, res) => {
+app.post('/api/purchases', authenticateToken, requirePermission('purchases', 'create'), async (req, res) => {
   try {
     const {
-      supplierId, supplierBillNumber, items, subtotal, totalTax, additionalCharges = 0,
+      supplierId, supplierBillNumber, items, subtotal, totalTax = 0, additionalCharges = 0,
       grandTotal, amountPaid = 0, paymentMethod = 'Cash', notes, purchaseDate
     } = req.body;
 
     const paid = Math.max(0, Number(amountPaid));
     const total = Math.max(0, Number(grandTotal));
+    const taxAmount = Math.max(0, Number(totalTax || 0));
     const balanceDue = Math.max(0, Number((total - paid).toFixed(2)));
     const paymentStatus = balanceDue <= 0.01 ? 'Paid' : paid > 0 ? 'Partial' : 'Unpaid';
 
     const purchaseInvoiceNumber = await generateSequenceNumber(Purchase, 'purchaseInvoiceNumber', 'PUR-2026-');
+    const settings = await Settings.findOne();
+    const gstEnabled =
+      req.body.gstEnabled !== undefined
+        ? Boolean(req.body.gstEnabled)
+        : taxAmount > 0 || (settings?.gstEnabled ?? true);
 
     const supplier = await Supplier.findById(supplierId);
     if (!supplier) return res.status(404).json({ error: 'Supplier not found' });
@@ -1779,7 +3444,8 @@ app.post('/api/purchases', authenticateToken, async (req, res) => {
       supplierBillNumber,
       items,
       subtotal,
-      totalTax,
+      totalTax: taxAmount,
+      gstEnabled,
       additionalCharges,
       grandTotal: total,
       amountPaid: paid,
@@ -1813,14 +3479,15 @@ app.post('/api/purchases', authenticateToken, async (req, res) => {
     }
 
     const creditAccount = paid > 0 ? (paymentMethod === 'Cash' ? 'Cash in Hand' : 'Bank Account') : 'Accounts Payable';
+    const purchaseEntries = [{ accountHead: 'Purchase Inventory', debit: subtotal, credit: 0 }];
+    if (taxAmount > 0) {
+      purchaseEntries.push({ accountHead: 'Input GST Receivable', debit: taxAmount, credit: 0 });
+    }
+    purchaseEntries.push({ accountHead: creditAccount, debit: 0, credit: total });
     await AccountingService.recordTransaction(
       purchaseInvoiceNumber,
       'Purchase',
-      [
-        { accountHead: 'Purchase Inventory', debit: subtotal, credit: 0 },
-        { accountHead: 'Input GST Receivable', debit: totalTax, credit: 0 },
-        { accountHead: creditAccount, debit: 0, credit: total }
-      ],
+      purchaseEntries,
       `Purchase Bill ${purchaseInvoiceNumber} from ${supplier.name}`
     );
 
@@ -1838,7 +3505,7 @@ app.post('/api/purchases', authenticateToken, async (req, res) => {
   }
 });
 
-app.put('/api/purchases/:id', authenticateToken, async (req, res) => {
+app.put('/api/purchases/:id', authenticateToken, requirePermission('purchases', 'edit'), async (req, res) => {
   try {
     const existing = await Purchase.findById(req.params.id);
     if (!existing) return res.status(404).json({ error: 'Purchase bill not found' });
@@ -1880,6 +3547,7 @@ app.put('/api/purchases/:id', authenticateToken, async (req, res) => {
     existing.items = items;
     existing.subtotal = subtotal;
     existing.totalTax = totalTax;
+    if (req.body.gstEnabled !== undefined) existing.gstEnabled = Boolean(req.body.gstEnabled);
     existing.additionalCharges = additionalCharges;
     existing.grandTotal = grandTotal;
     existing.amountPaid = amountPaid;
@@ -1912,7 +3580,7 @@ app.put('/api/purchases/:id', authenticateToken, async (req, res) => {
   }
 });
 
-app.delete('/api/purchases/:id', authenticateToken, async (req, res) => {
+app.delete('/api/purchases/:id', authenticateToken, requirePermission('purchases', 'delete'), async (req, res) => {
   try {
     const purchase = await Purchase.findById(req.params.id);
     if (!purchase) return res.status(404).json({ error: 'Purchase not found' });
@@ -1963,11 +3631,11 @@ app.delete('/api/purchases/:id', authenticateToken, async (req, res) => {
 // ----------------------------------------------------
 // Payments CRUD
 // ----------------------------------------------------
-app.get('/api/payments', authenticateToken, async (req, res) => {
+app.get('/api/payments', authenticateToken, requirePermission('payments', 'view'), async (req, res) => {
   res.json(await Payment.find().sort({ createdAt: -1 }));
 });
 
-app.post('/api/payments', authenticateToken, async (req, res) => {
+app.post('/api/payments', authenticateToken, requirePermission('payments', 'create'), async (req, res) => {
   try {
     const { type, partyId, partyName, amount, paymentMethod = 'Cash', referenceNumber, notes, paymentDate } = req.body;
     const amt = Number(amount);
@@ -2013,7 +3681,7 @@ app.post('/api/payments', authenticateToken, async (req, res) => {
   }
 });
 
-app.put('/api/payments/:id', authenticateToken, async (req, res) => {
+app.put('/api/payments/:id', authenticateToken, requirePermission('payments', 'edit'), async (req, res) => {
   try {
     const existing = await Payment.findById(req.params.id);
     if (!existing) return res.status(404).json({ error: 'Payment not found' });
@@ -2056,7 +3724,7 @@ app.put('/api/payments/:id', authenticateToken, async (req, res) => {
   }
 });
 
-app.delete('/api/payments/:id', authenticateToken, async (req, res) => {
+app.delete('/api/payments/:id', authenticateToken, requirePermission('payments', 'delete'), async (req, res) => {
   try {
     const existing = await Payment.findById(req.params.id);
     if (!existing) return res.status(404).json({ error: 'Payment not found' });
@@ -2082,12 +3750,12 @@ app.delete('/api/payments/:id', authenticateToken, async (req, res) => {
 // ----------------------------------------------------
 // Expenses CRUD
 // ----------------------------------------------------
-app.get('/api/expenses', authenticateToken, async (req, res) => {
+app.get('/api/expenses', authenticateToken, requirePermission('expenses', 'view'), async (req, res) => {
   res.json(await Expense.find().sort({ createdAt: -1 }));
 });
-app.post('/api/expenses', authenticateToken, async (req, res) => {
+app.post('/api/expenses', authenticateToken, requirePermission('expenses', 'create'), async (req, res) => {
   try {
-    const { category, description, amount, paymentAccount = 'Cash in Hand', paymentMethod = 'Cash', referenceNumber, date } = req.body;
+    const { category, description, amount, paymentAccount = 'Cash in Hand', paymentMethod = 'Cash', referenceNumber, date, status = 'Paid' } = req.body;
     const amt = Number(amount);
     const expenseNumber = randomCode('EXP');
 
@@ -2099,7 +3767,8 @@ app.post('/api/expenses', authenticateToken, async (req, res) => {
       date: date || new Date(),
       paymentAccount,
       paymentMethod,
-      referenceNumber
+      referenceNumber,
+      status
     });
 
     const acc = await Account.findOne({ name: paymentAccount });
@@ -2123,7 +3792,7 @@ app.post('/api/expenses', authenticateToken, async (req, res) => {
     res.status(400).json({ error: err.message });
   }
 });
-app.put('/api/expenses/:id', authenticateToken, async (req, res) => {
+app.put('/api/expenses/:id', authenticateToken, requirePermission('expenses', 'edit'), async (req, res) => {
   try {
     const existing = await Expense.findById(req.params.id);
     if (!existing) return res.status(404).json({ error: 'Expense not found' });
@@ -2137,11 +3806,23 @@ app.put('/api/expenses/:id', authenticateToken, async (req, res) => {
       if (newAcc) await Account.findByIdAndUpdate(newAcc._id, { $inc: { balance: -updated.amount } });
     }
 
-    await logAudit(req, 'UPDATE', 'Expense', req.params.id, { category: updated?.category, amount: updated?.amount });
+    await logAudit(req, 'UPDATE', 'Expense', req.params.id, { category: updated?.category, amount: updated?.amount, status: updated?.status });
     res.json(updated);
   } catch (err: any) { res.status(400).json({ error: err.message }); }
 });
-app.delete('/api/expenses/:id', authenticateToken, async (req, res) => {
+app.patch('/api/expenses/:id/status', authenticateToken, requireAnyPermission([['expenses', 'approve'], ['expenses', 'edit']]), async (req, res) => {
+  try {
+    const { status } = req.body;
+    if (!['Paid', 'Pending', 'Approved'].includes(status)) {
+      return res.status(400).json({ error: 'Invalid expense status' });
+    }
+    const updated = await Expense.findByIdAndUpdate(req.params.id, { status }, { returnDocument: 'after' });
+    if (!updated) return res.status(404).json({ error: 'Expense not found' });
+    await logAudit(req, 'UPDATE', 'Expense', req.params.id, { expenseNumber: updated.expenseNumber, status });
+    res.json(updated);
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+app.delete('/api/expenses/:id', authenticateToken, requirePermission('expenses', 'delete'), async (req, res) => {
   try {
     const existing = await Expense.findById(req.params.id);
     if (!existing) return res.status(404).json({ error: 'Expense not found' });
@@ -2159,10 +3840,10 @@ app.delete('/api/expenses/:id', authenticateToken, async (req, res) => {
 // ----------------------------------------------------
 // Incomes CRUD
 // ----------------------------------------------------
-app.get('/api/incomes', authenticateToken, async (req, res) => {
+app.get('/api/incomes', authenticateToken, requirePermission('expenses', 'view'), async (req, res) => {
   res.json(await Income.find().sort({ createdAt: -1 }));
 });
-app.post('/api/incomes', authenticateToken, async (req, res) => {
+app.post('/api/incomes', authenticateToken, requirePermission('expenses', 'create'), async (req, res) => {
   try {
     const incNo = randomCode('INC');
     const amt = Number(req.body.amount);
@@ -2184,7 +3865,7 @@ app.post('/api/incomes', authenticateToken, async (req, res) => {
     res.status(201).json(inc);
   } catch (err: any) { res.status(400).json({ error: err.message }); }
 });
-app.put('/api/incomes/:id', authenticateToken, async (req, res) => {
+app.put('/api/incomes/:id', authenticateToken, requirePermission('expenses', 'edit'), async (req, res) => {
   try {
     const existing = await Income.findById(req.params.id);
     if (!existing) return res.status(404).json({ error: 'Income not found' });
@@ -2197,11 +3878,23 @@ app.put('/api/incomes/:id', authenticateToken, async (req, res) => {
       const newAcc = await Account.findOne({ name: updated.paymentAccount });
       if (newAcc) await Account.findByIdAndUpdate(newAcc._id, { $inc: { balance: updated.amount } });
     }
-    await logAudit(req, 'UPDATE', 'Income', req.params.id, { category: updated?.category, amount: updated?.amount });
+    await logAudit(req, 'UPDATE', 'Income', req.params.id, { category: updated?.category, amount: updated?.amount, status: updated?.status });
     res.json(updated);
   } catch (err: any) { res.status(400).json({ error: err.message }); }
 });
-app.delete('/api/incomes/:id', authenticateToken, async (req, res) => {
+app.patch('/api/incomes/:id/status', authenticateToken, requireAnyPermission([['expenses', 'approve'], ['expenses', 'edit']]), async (req, res) => {
+  try {
+    const { status } = req.body;
+    if (!['Received', 'Pending'].includes(status)) {
+      return res.status(400).json({ error: 'Invalid income status' });
+    }
+    const updated = await Income.findByIdAndUpdate(req.params.id, { status }, { returnDocument: 'after' });
+    if (!updated) return res.status(404).json({ error: 'Income not found' });
+    await logAudit(req, 'UPDATE', 'Income', req.params.id, { incomeNumber: updated.incomeNumber, status });
+    res.json(updated);
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+app.delete('/api/incomes/:id', authenticateToken, requirePermission('expenses', 'delete'), async (req, res) => {
   try {
     const existing = await Income.findById(req.params.id);
     if (!existing) return res.status(404).json({ error: 'Income not found' });
@@ -2219,17 +3912,17 @@ app.delete('/api/incomes/:id', authenticateToken, async (req, res) => {
 // ----------------------------------------------------
 // Accounts & Cash Transactions CRUD
 // ----------------------------------------------------
-app.get('/api/accounts', authenticateToken, async (req, res) => {
+app.get('/api/accounts', authenticateToken, requireAnyPermission([['accounts', 'view'], ['cashbook', 'view'], ['expenses', 'view']]), async (req, res) => {
   res.json(await Account.find().sort({ createdAt: 1 }));
 });
-app.post('/api/accounts', authenticateToken, async (req, res) => {
+app.post('/api/accounts', authenticateToken, requirePermission('accounts', 'create'), async (req, res) => {
   try {
     const acc = await Account.create(req.body);
     await logAudit(req, 'CREATE', 'Account', acc._id.toString(), { name: acc.name, balance: acc.balance });
     res.status(201).json(acc);
   } catch (err: any) { res.status(400).json({ error: err.message }); }
 });
-app.put('/api/accounts/:id', authenticateToken, async (req, res) => {
+app.put('/api/accounts/:id', authenticateToken, requirePermission('accounts', 'edit'), async (req, res) => {
   try {
     const acc = await Account.findByIdAndUpdate(req.params.id, req.body, { returnDocument: 'after' });
     if (!acc) return res.status(404).json({ error: 'Account not found' });
@@ -2237,7 +3930,7 @@ app.put('/api/accounts/:id', authenticateToken, async (req, res) => {
     res.json(acc);
   } catch (err: any) { res.status(400).json({ error: err.message }); }
 });
-app.delete('/api/accounts/:id', authenticateToken, async (req, res) => {
+app.delete('/api/accounts/:id', authenticateToken, requirePermission('accounts', 'delete'), async (req, res) => {
   try {
     await Account.findByIdAndDelete(req.params.id);
     await logAudit(req, 'DELETE', 'Account', req.params.id);
@@ -2245,10 +3938,10 @@ app.delete('/api/accounts/:id', authenticateToken, async (req, res) => {
   } catch (err: any) { res.status(400).json({ error: err.message }); }
 });
 
-app.get('/api/cash-transactions', authenticateToken, async (req, res) => {
+app.get('/api/cash-transactions', authenticateToken, requirePermission('cashbook', 'view'), async (req, res) => {
   res.json(await CashTransaction.find().sort({ date: -1, createdAt: -1 }).limit(200));
 });
-app.post('/api/cash-transactions', authenticateToken, async (req, res) => {
+app.post('/api/cash-transactions', authenticateToken, requirePermission('cashbook', 'create'), async (req, res) => {
   try {
     const { accountId, toAccountId, type, amount, description, date } = req.body;
     const amt = Number(amount);
@@ -2294,7 +3987,7 @@ app.post('/api/cash-transactions', authenticateToken, async (req, res) => {
     res.status(201).json(created);
   } catch (err: any) { res.status(400).json({ error: err.message }); }
 });
-app.put('/api/cash-transactions/:id', authenticateToken, async (req, res) => {
+app.put('/api/cash-transactions/:id', authenticateToken, requirePermission('cashbook', 'edit'), async (req, res) => {
   try {
     const existing = await CashTransaction.findById(req.params.id);
     if (!existing) return res.status(404).json({ error: 'Transaction not found' });
@@ -2323,7 +4016,7 @@ app.put('/api/cash-transactions/:id', authenticateToken, async (req, res) => {
     res.json(updated);
   } catch (err: any) { res.status(400).json({ error: err.message }); }
 });
-app.delete('/api/cash-transactions/:id', authenticateToken, async (req, res) => {
+app.delete('/api/cash-transactions/:id', authenticateToken, requirePermission('cashbook', 'delete'), async (req, res) => {
   try {
     const existing = await CashTransaction.findById(req.params.id);
     if (!existing) return res.status(404).json({ error: 'Transaction not found' });
@@ -2339,10 +4032,10 @@ app.delete('/api/cash-transactions/:id', authenticateToken, async (req, res) => 
 // ----------------------------------------------------
 // General Ledger CRUD (Manual Journal Entries)
 // ----------------------------------------------------
-app.get('/api/general-ledger', authenticateToken, async (req, res) => {
+app.get('/api/general-ledger', authenticateToken, requirePermission('reports', 'view'), async (req, res) => {
   res.json(await GeneralLedger.find().sort({ date: -1, createdAt: -1 }).limit(250));
 });
-app.post('/api/general-ledger', authenticateToken, async (req, res) => {
+app.post('/api/general-ledger', authenticateToken, requirePermission('reports', 'create'), async (req, res) => {
   try {
     const voucherNumber = req.body.voucherNumber || randomCode('JRN');
     const entry = await GeneralLedger.create({
@@ -2356,7 +4049,7 @@ app.post('/api/general-ledger', authenticateToken, async (req, res) => {
     res.status(201).json(entry);
   } catch (err: any) { res.status(400).json({ error: err.message }); }
 });
-app.put('/api/general-ledger/:id', authenticateToken, async (req, res) => {
+app.put('/api/general-ledger/:id', authenticateToken, requirePermission('reports', 'edit'), async (req, res) => {
   try {
     const entry = await GeneralLedger.findByIdAndUpdate(req.params.id, req.body, { returnDocument: 'after' });
     if (!entry) return res.status(404).json({ error: 'Ledger entry not found' });
@@ -2364,7 +4057,7 @@ app.put('/api/general-ledger/:id', authenticateToken, async (req, res) => {
     res.json(entry);
   } catch (err: any) { res.status(400).json({ error: err.message }); }
 });
-app.delete('/api/general-ledger/:id', authenticateToken, async (req, res) => {
+app.delete('/api/general-ledger/:id', authenticateToken, requirePermission('reports', 'delete'), async (req, res) => {
   try {
     await GeneralLedger.findByIdAndDelete(req.params.id);
     await logAudit(req, 'DELETE', 'GeneralLedger', req.params.id);
@@ -2375,10 +4068,10 @@ app.delete('/api/general-ledger/:id', authenticateToken, async (req, res) => {
 // ----------------------------------------------------
 // Inventory Stock Movements CRUD
 // ----------------------------------------------------
-app.get('/api/stock-movements', authenticateToken, async (req, res) => {
+app.get('/api/stock-movements', authenticateToken, requirePermission('inventory', 'view'), async (req, res) => {
   res.json(await StockMovement.find().sort({ date: -1 }).limit(200));
 });
-app.post('/api/stock-movements', authenticateToken, async (req, res) => {
+app.post('/api/stock-movements', authenticateToken, requirePermission('inventory', 'create'), async (req, res) => {
   try {
     const { productId, type = 'Adjustment', quantity, referenceNumber, notes, date } = req.body;
     const prod = await Product.findById(productId);
@@ -2402,7 +4095,7 @@ app.post('/api/stock-movements', authenticateToken, async (req, res) => {
     res.status(201).json(movement);
   } catch (err: any) { res.status(400).json({ error: err.message }); }
 });
-app.put('/api/stock-movements/:id', authenticateToken, async (req, res) => {
+app.put('/api/stock-movements/:id', authenticateToken, requirePermission('inventory', 'edit'), async (req, res) => {
   try {
     const existing = await StockMovement.findById(req.params.id);
     if (!existing) return res.status(404).json({ error: 'Stock movement not found' });
@@ -2418,7 +4111,7 @@ app.put('/api/stock-movements/:id', authenticateToken, async (req, res) => {
     res.json(updated);
   } catch (err: any) { res.status(400).json({ error: err.message }); }
 });
-app.delete('/api/stock-movements/:id', authenticateToken, async (req, res) => {
+app.delete('/api/stock-movements/:id', authenticateToken, requirePermission('inventory', 'delete'), async (req, res) => {
   try {
     const existing = await StockMovement.findById(req.params.id);
     if (!existing) return res.status(404).json({ error: 'Stock movement not found' });
@@ -2439,25 +4132,91 @@ app.delete('/api/stock-movements/:id', authenticateToken, async (req, res) => {
 // ----------------------------------------------------
 // Staff & Payroll CRUD
 // ----------------------------------------------------
-app.get('/api/employees', authenticateToken, async (req, res) => {
-  res.json(await Employee.find().sort({ name: 1 }));
+async function findOrProvisionCallerEmployee(caller: any, autoCreate = false) {
+  if (!caller) return null;
+  const emailRx = caller.email ? new RegExp(`^${String(caller.email).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') : null;
+  let emp: any = emailRx ? await Employee.findOne({ email: emailRx }).lean() : null;
+  if (!emp && caller.name) {
+    const nameRx = new RegExp(`^${String(caller.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
+    emp = await Employee.findOne({ name: nameRx }).lean();
+  }
+  if (!emp && autoCreate) {
+    const count = await Employee.countDocuments();
+    const defShift = (await WorkShift.findOne({ isDefault: true }).lean()) || (await WorkShift.findOne().lean());
+    const created = await Employee.create({
+      employeeCode: `EMP-${String(count + 1).padStart(3, '0')}`,
+      name: caller.name || 'Staff Member',
+      phone: '0000000000',
+      email: caller.email,
+      department: 'Operations',
+      designation: caller.role || 'Staff Member',
+      salary: 0,
+      shiftId: defShift?._id?.toString(),
+      shiftName: defShift?.name || 'General Day Shift',
+      workMode: 'On-Site',
+      weeklyOffDays: [0],
+      leaveQuota: { casual: 12, sick: 8, earned: 15 },
+      status: 'Active'
+    });
+    emp = created.toObject();
+  }
+  return emp;
+}
+
+function isAttendanceTeamScope(u: any): boolean {
+  return hasAnyPermission(u, [
+    ['attendance', 'edit'],
+    ['attendance', 'approve'],
+    ['attendance', 'delete'],
+    ['staff', 'view']
+  ]);
+}
+
+app.get('/api/employees', authenticateToken, requireAnyPermission([['staff', 'view'], ['attendance', 'view']]), async (req, res) => {
+  const u = (req as any).user;
+  if (!isAttendanceTeamScope(u)) {
+    const selfEmp = await findOrProvisionCallerEmployee(u, true);
+    return res.json(selfEmp ? [{ ...selfEmp, salary: 0 }] : []);
+  }
+  const list = await Employee.find().sort({ name: 1 }).lean();
+  const canViewSalaries = hasAnyPermission(u, [['staff', 'view'], ['attendance', 'approve']]);
+  res.json(canViewSalaries ? list : list.map((e: any) => ({ ...e, salary: 0 })));
 });
-app.post('/api/employees', authenticateToken, async (req, res) => {
+app.post('/api/employees', authenticateToken, requirePermission('staff', 'create'), async (req, res) => {
   try {
-    const emp = await Employee.create(req.body);
-    await logAudit(req, 'CREATE', 'Employee', emp._id.toString(), { name: emp.name, designation: emp.designation });
+    const payload: any = { ...req.body };
+    if (!payload.employeeCode) {
+      const count = await Employee.countDocuments();
+      payload.employeeCode = `EMP-${String(count + 1).padStart(3, '0')}`;
+    }
+    if (payload.shiftId) {
+      const sh = await WorkShift.findById(payload.shiftId).catch(() => null);
+      if (sh) payload.shiftName = sh.name;
+    }
+    const emp = await Employee.create(payload);
+    await logAudit(req, 'CREATE', 'Employee', emp._id.toString(), { name: emp.name, designation: emp.designation, employeeCode: emp.employeeCode });
     res.status(201).json(emp);
   } catch (err: any) { res.status(400).json({ error: err.message }); }
 });
-app.put('/api/employees/:id', authenticateToken, async (req, res) => {
+app.put('/api/employees/:id', authenticateToken, requireAnyPermission([['staff', 'edit'], ['attendance', 'approve']]), async (req, res) => {
   try {
-    const emp = await Employee.findByIdAndUpdate(req.params.id, req.body, { returnDocument: 'after' });
+    const u = (req as any).user;
+    const isFullStaffEditor = hasPermission(u, 'staff', 'edit');
+    const payload: any = isFullStaffEditor
+      ? { ...req.body }
+      : { shiftId: req.body.shiftId, shiftName: req.body.shiftName, workMode: req.body.workMode };
+    Object.keys(payload).forEach((k) => payload[k] === undefined && delete payload[k]);
+    if (payload.shiftId) {
+      const sh = await WorkShift.findById(payload.shiftId).catch(() => null);
+      if (sh) payload.shiftName = sh.name;
+    }
+    const emp = await Employee.findByIdAndUpdate(req.params.id, payload, { returnDocument: 'after' });
     if (!emp) return res.status(404).json({ error: 'Employee not found' });
     await logAudit(req, 'UPDATE', 'Employee', req.params.id, { name: emp.name, status: emp.status });
     res.json(emp);
   } catch (err: any) { res.status(400).json({ error: err.message }); }
 });
-app.delete('/api/employees/:id', authenticateToken, async (req, res) => {
+app.delete('/api/employees/:id', authenticateToken, requirePermission('staff', 'delete'), async (req, res) => {
   try {
     await Employee.findByIdAndDelete(req.params.id);
     await logAudit(req, 'DELETE', 'Employee', req.params.id);
@@ -2465,10 +4224,10 @@ app.delete('/api/employees/:id', authenticateToken, async (req, res) => {
   } catch (err: any) { res.status(400).json({ error: err.message }); }
 });
 
-app.get('/api/salaries', authenticateToken, async (req, res) => {
+app.get('/api/salaries', authenticateToken, requireAnyPermission([['staff', 'view'], ['attendance', 'approve']]), async (req, res) => {
   res.json(await Salary.find().populate('employeeId').sort({ createdAt: -1 }));
 });
-app.post('/api/salaries', authenticateToken, async (req, res) => {
+app.post('/api/salaries', authenticateToken, requireAnyPermission([['staff', 'create'], ['staff', 'manage']]), async (req, res) => {
   try {
     const emp = await Employee.findById(req.body.employeeId);
     if (!emp) return res.status(404).json({ error: 'Employee not found' });
@@ -2489,7 +4248,7 @@ app.post('/api/salaries', authenticateToken, async (req, res) => {
     res.status(201).json(sal);
   } catch (err: any) { res.status(400).json({ error: err.message }); }
 });
-app.put('/api/salaries/:id', authenticateToken, async (req, res) => {
+app.put('/api/salaries/:id', authenticateToken, requireAnyPermission([['staff', 'edit'], ['staff', 'manage']]), async (req, res) => {
   try {
     const existing = await Salary.findById(req.params.id);
     if (!existing) return res.status(404).json({ error: 'Salary record not found' });
@@ -2516,7 +4275,7 @@ app.put('/api/salaries/:id', authenticateToken, async (req, res) => {
     res.json(updated);
   } catch (err: any) { res.status(400).json({ error: err.message }); }
 });
-app.delete('/api/salaries/:id', authenticateToken, async (req, res) => {
+app.delete('/api/salaries/:id', authenticateToken, requirePermission('staff', 'delete'), async (req, res) => {
   try {
     await Salary.findByIdAndDelete(req.params.id);
     await logAudit(req, 'DELETE', 'Salary', req.params.id);
@@ -2524,13 +4283,826 @@ app.delete('/api/salaries/:id', authenticateToken, async (req, res) => {
   } catch (err: any) { res.status(400).json({ error: err.message }); }
 });
 
+app.post('/api/salaries/sync-attendance', authenticateToken, requirePermission('staff', 'manage'), async (req, res) => {
+  try {
+    const { month, items } = req.body;
+    if (!month || !Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ error: 'Month and payroll items are required' });
+    }
+    const created: any[] = [];
+    const updated: any[] = [];
+    const skippedPaid: string[] = [];
+
+    for (const item of items) {
+      const emp = await Employee.findById(item.employeeId);
+      if (!emp) continue;
+      const existing = await Salary.findOne({ employeeId: emp._id, month });
+      if (existing && existing.status === 'Paid' && !item.overwritePaid) {
+        skippedPaid.push(emp.name);
+        continue;
+      }
+      const basicSalary = Number(item.basicSalary ?? emp.salary ?? 0);
+      const overtimePay = Number(item.overtimePay || 0);
+      const extraAllowances = Number(item.extraAllowances || 0);
+      const allowances = overtimePay + extraAllowances;
+      const lopDeduction = Number(item.lopDeduction || 0);
+      const extraDeductions = Number(item.extraDeductions || 0);
+      const deductions = lopDeduction + extraDeductions;
+      const netPayable = Math.max(0, Math.round(basicSalary + allowances - deductions));
+
+      const docData = {
+        employeeId: emp._id,
+        employeeName: emp.name,
+        month,
+        basicSalary,
+        allowances,
+        deductions,
+        netPayable,
+        status: existing?.status || 'Pending',
+        workingDays: Number(item.workingDays || 0),
+        presentDays: Number(item.presentDays || 0),
+        paidLeaveDays: Number(item.paidLeaveDays || 0),
+        halfDays: Number(item.halfDays || 0),
+        lateDays: Number(item.lateDays || 0),
+        lopDays: Number(item.lopDays || 0),
+        lopDeduction,
+        overtimeHours: Number(item.overtimeHours || 0),
+        overtimePay,
+        attendanceSynced: true,
+        notes: item.notes || `Auto-synced from ${month} attendance register`
+      };
+
+      if (existing) {
+        const saved = await Salary.findByIdAndUpdate(existing._id, docData, { returnDocument: 'after' });
+        updated.push(saved);
+      } else {
+        const saved = await Salary.create(docData);
+        created.push(saved);
+      }
+    }
+
+    await logAudit(req, 'CREATE', 'Salary', month, {
+      action: 'ATTENDANCE_PAYROLL_SYNC',
+      month,
+      created: created.length,
+      updated: updated.length,
+      skippedPaid: skippedPaid.length
+    });
+    res.json({ created: created.length, updated: updated.length, skippedPaid, records: [...created, ...updated] });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// ----------------------------------------------------
+// A-to-Z Staff Attendance Management CRUD & Workflows
+// ----------------------------------------------------
+async function getOrCreatePolicy() {
+  let policy = await AttendancePolicy.findOne();
+  if (!policy) policy = await AttendancePolicy.create(DEFAULT_ATTENDANCE_POLICY_SERVER);
+  return policy;
+}
+
+async function resolveShiftForEmployee(emp: any, shiftId?: string) {
+  if (shiftId) {
+    const s = await WorkShift.findById(shiftId).catch(() => null);
+    if (s) return s;
+  }
+  if (emp?.shiftId) {
+    const s = await WorkShift.findById(emp.shiftId).catch(() => null);
+    if (s) return s;
+  }
+  return (await WorkShift.findOne({ isDefault: true })) || (await WorkShift.findOne());
+}
+
+// Shifts
+app.get('/api/shifts', authenticateToken, requireAnyPermission([['attendance', 'view'], ['staff', 'view']]), async (req, res) => {
+  res.json(await WorkShift.find().sort({ isDefault: -1, name: 1 }));
+});
+app.post('/api/shifts', authenticateToken, requirePermission('attendance', 'approve'), async (req, res) => {
+  try {
+    if (req.body.isDefault) {
+      await WorkShift.updateMany({}, { isDefault: false });
+    }
+    const shift = await WorkShift.create(req.body);
+    await logAudit(req, 'CREATE', 'WorkShift', shift._id.toString(), { name: shift.name, code: shift.code });
+    res.status(201).json(shift);
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+app.put('/api/shifts/:id', authenticateToken, requirePermission('attendance', 'approve'), async (req, res) => {
+  try {
+    if (req.body.isDefault) {
+      await WorkShift.updateMany({ _id: { $ne: req.params.id } }, { isDefault: false });
+    }
+    const shift = await WorkShift.findByIdAndUpdate(req.params.id, req.body, { returnDocument: 'after' });
+    if (!shift) return res.status(404).json({ error: 'Shift not found' });
+    await Employee.updateMany({ shiftId: shift._id.toString() }, { shiftName: shift.name });
+    await logAudit(req, 'UPDATE', 'WorkShift', shift._id.toString(), { name: shift.name });
+    res.json(shift);
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+app.delete('/api/shifts/:id', authenticateToken, requirePermission('attendance', 'approve'), async (req, res) => {
+  try {
+    await WorkShift.findByIdAndDelete(req.params.id);
+    await logAudit(req, 'DELETE', 'WorkShift', req.params.id);
+    res.json({ message: 'Shift deleted' });
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+
+// Attendance Records
+app.get('/api/attendance', authenticateToken, requireAnyPermission([['attendance', 'view'], ['staff', 'view']]), async (req, res) => {
+  try {
+    const u = (req as any).user;
+    const filter: any = {};
+    if (!isAttendanceTeamScope(u)) {
+      const selfEmp = await findOrProvisionCallerEmployee(u, true);
+      if (!selfEmp) return res.json([]);
+      filter.employeeId = selfEmp._id.toString();
+    } else if (req.query.employeeId) {
+      filter.employeeId = String(req.query.employeeId);
+    }
+    if (req.query.date) filter.date = String(req.query.date);
+    else if (req.query.month) filter.date = new RegExp(`^${String(req.query.month).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`);
+    if (req.query.status && req.query.status !== 'ALL') filter.status = String(req.query.status);
+    if (req.query.department && req.query.department !== 'ALL') filter.department = String(req.query.department);
+    const list = await Attendance.find(filter).sort({ date: -1, employeeName: 1 });
+    res.json(list);
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+
+app.post('/api/attendance', authenticateToken, requirePermission('attendance', 'edit'), async (req: any, res) => {
+  try {
+    const { employeeId, date } = req.body;
+    if (!employeeId || !date) return res.status(400).json({ error: 'employeeId and date are required' });
+    const emp: any = await Employee.findById(employeeId);
+    if (!emp) return res.status(404).json({ error: 'Employee not found' });
+
+    const shift = await resolveShiftForEmployee(emp, req.body.shiftId);
+    const policy = await getOrCreatePolicy();
+    const nonWorkingStatuses = ['Absent', 'On Leave', 'Holiday', 'Week Off'];
+    const explicitStatus = req.body.status;
+
+    const metrics =
+      explicitStatus && nonWorkingStatuses.includes(explicitStatus) && !req.body.checkIn
+        ? { totalBreakMinutes: 0, workHours: 0, lateMinutes: 0, earlyLeaveMinutes: 0, overtimeHours: 0, suggestedStatus: explicitStatus }
+        : computeServerAttendanceMetrics({
+            checkIn: req.body.checkIn,
+            checkOut: req.body.checkOut,
+            breaks: req.body.breaks,
+            totalBreakMinutes: req.body.totalBreakMinutes,
+            shift,
+            policy,
+            explicitStatus
+          });
+
+    const payload: any = {
+      employeeId: emp._id.toString(),
+      employeeName: emp.name,
+      employeeCode: emp.employeeCode,
+      department: emp.department || 'Operations',
+      date: String(date).slice(0, 10),
+      shiftId: shift?._id?.toString(),
+      shiftName: shift?.name || emp.shiftName || 'General Day Shift',
+      status: explicitStatus || metrics.suggestedStatus,
+      checkIn: req.body.checkIn || undefined,
+      checkOut: req.body.checkOut || undefined,
+      breaks: Array.isArray(req.body.breaks) ? req.body.breaks : undefined,
+      totalBreakMinutes: metrics.totalBreakMinutes,
+      workHours: metrics.workHours,
+      lateMinutes: metrics.lateMinutes,
+      earlyLeaveMinutes: metrics.earlyLeaveMinutes,
+      overtimeHours: metrics.overtimeHours,
+      overtimeApproved: req.body.overtimeApproved ?? false,
+      workMode: req.body.workMode || (explicitStatus === 'WFH' ? 'Remote' : explicitStatus === 'On Duty' ? 'Field' : 'On-Site'),
+      checkInMethod: req.body.checkInMethod || 'Manual',
+      location: req.body.location,
+      geoCoords: req.body.geoCoords,
+      notes: req.body.notes,
+      regularized: Boolean(req.body.regularized),
+      regularizationReason: req.body.regularizationReason,
+      markedBy: req.body.markedBy || req.user?.name || 'Admin',
+      updatedAt: new Date()
+    };
+
+    const record = await Attendance.findOneAndUpdate(
+      { employeeId: emp._id.toString(), date: payload.date },
+      { $set: payload },
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
+    );
+
+    await logAudit(req, 'UPDATE', 'Attendance', record!._id.toString(), {
+      employeeName: emp.name,
+      date: payload.date,
+      status: record!.status
+    });
+    res.status(201).json(record);
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+
+app.post('/api/attendance/punch', authenticateToken, requirePermission('attendance', 'create'), async (req: any, res) => {
+  try {
+    const u = req.user;
+    let { employeeId, action, workMode, location, geoCoords, notes, reason } = req.body;
+    const date = String(req.body.date || toLocalIsoDate()).slice(0, 10);
+    const time = String(req.body.time || toLocalHHMM());
+    if (!action) return res.status(400).json({ error: 'action is required' });
+
+    if (!isAttendanceTeamScope(u)) {
+      const selfEmp = await findOrProvisionCallerEmployee(u, true);
+      if (!selfEmp) return res.status(403).json({ error: 'No linked employee profile found for your account' });
+      if (employeeId && String(employeeId) !== String(selfEmp._id)) {
+        return res.status(403).json({ error: 'Staff self-service access only permits punching attendance for your own profile' });
+      }
+      employeeId = selfEmp._id.toString();
+    }
+    if (!employeeId) return res.status(400).json({ error: 'employeeId is required' });
+
+    const emp: any = await Employee.findById(employeeId);
+    if (!emp) return res.status(404).json({ error: 'Employee not found' });
+
+    const shift = await resolveShiftForEmployee(emp);
+    const policy = await getOrCreatePolicy();
+    let rec: any = await Attendance.findOne({ employeeId: emp._id.toString(), date });
+
+    if (action === 'check_in') {
+      const explicitStatus = workMode === 'Remote' ? 'WFH' : workMode === 'Field' ? 'On Duty' : undefined;
+      const metrics = computeServerAttendanceMetrics({
+        checkIn: time,
+        checkOut: rec?.checkOut,
+        breaks: rec?.breaks,
+        shift,
+        policy,
+        explicitStatus
+      });
+      const payload = {
+        employeeId: emp._id.toString(),
+        employeeName: emp.name,
+        employeeCode: emp.employeeCode,
+        department: emp.department || 'Operations',
+        date,
+        shiftId: shift?._id?.toString(),
+        shiftName: shift?.name || 'General Day Shift',
+        status: explicitStatus || metrics.suggestedStatus,
+        checkIn: time,
+        totalBreakMinutes: metrics.totalBreakMinutes,
+        workHours: metrics.workHours,
+        lateMinutes: metrics.lateMinutes,
+        earlyLeaveMinutes: metrics.earlyLeaveMinutes,
+        overtimeHours: metrics.overtimeHours,
+        workMode: workMode || 'On-Site',
+        checkInMethod: geoCoords ? 'Geofence' : 'Live Clock',
+        location: location || (workMode === 'Remote' ? 'Remote / WFH' : 'Main Office'),
+        geoCoords,
+        notes: notes || rec?.notes,
+        markedBy: req.user?.name || 'Live Clock',
+        updatedAt: new Date()
+      };
+      rec = await Attendance.findOneAndUpdate(
+        { employeeId: emp._id.toString(), date },
+        { $set: payload },
+        { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
+      );
+    } else if (action === 'break_start') {
+      if (!rec || !rec.checkIn) return res.status(400).json({ error: 'Employee must check in before starting a break' });
+      const breaks = Array.isArray(rec.breaks) ? [...rec.breaks] : [];
+      if (breaks.some((b: any) => !b.end)) return res.status(400).json({ error: 'An active break is already running' });
+      breaks.push({ start: time, reason: reason || 'Break' });
+      rec.breaks = breaks;
+      rec.updatedAt = new Date();
+      await rec.save();
+    } else if (action === 'break_end') {
+      if (!rec || !Array.isArray(rec.breaks)) return res.status(400).json({ error: 'No active break found' });
+      const openIdx = rec.breaks.findIndex((b: any) => !b.end);
+      if (openIdx === -1) return res.status(400).json({ error: 'No active break found' });
+      const s = parseTimeMinutes(rec.breaks[openIdx].start);
+      const e = parseTimeMinutes(time);
+      let dur = 0;
+      if (s !== null && e !== null) {
+        dur = e - s;
+        if (dur < 0) dur += 24 * 60;
+      }
+      rec.breaks[openIdx].end = time;
+      rec.breaks[openIdx].durationMinutes = dur;
+      const metrics = computeServerAttendanceMetrics({
+        checkIn: rec.checkIn,
+        checkOut: rec.checkOut,
+        breaks: rec.breaks,
+        shift,
+        policy,
+        explicitStatus: rec.status
+      });
+      rec.totalBreakMinutes = metrics.totalBreakMinutes;
+      rec.workHours = metrics.workHours;
+      rec.overtimeHours = metrics.overtimeHours;
+      rec.updatedAt = new Date();
+      await rec.save();
+    } else if (action === 'check_out') {
+      if (!rec) return res.status(400).json({ error: 'No check-in found for today' });
+      // Close any open break automatically
+      const breaks = Array.isArray(rec.breaks) ? rec.breaks.map((b: any) => {
+        if (!b.end) {
+          const s = parseTimeMinutes(b.start);
+          const e = parseTimeMinutes(time);
+          let dur = s !== null && e !== null ? e - s : 0;
+          if (dur < 0) dur += 24 * 60;
+          return { ...b, end: time, durationMinutes: dur };
+        }
+        return b;
+      }) : [];
+      const preserveSpecial = rec.status === 'WFH' || rec.status === 'On Duty' ? rec.status : undefined;
+      const metrics = computeServerAttendanceMetrics({
+        checkIn: rec.checkIn,
+        checkOut: time,
+        breaks,
+        totalBreakMinutes: breaks.length > 0 ? undefined : rec.totalBreakMinutes,
+        shift,
+        policy,
+        explicitStatus: preserveSpecial
+      });
+      rec.breaks = breaks;
+      rec.checkOut = time;
+      rec.totalBreakMinutes = metrics.totalBreakMinutes;
+      rec.workHours = metrics.workHours;
+      rec.lateMinutes = metrics.lateMinutes;
+      rec.earlyLeaveMinutes = metrics.earlyLeaveMinutes;
+      rec.overtimeHours = metrics.overtimeHours;
+      rec.status = preserveSpecial || metrics.suggestedStatus;
+      if (notes) rec.notes = notes;
+      rec.updatedAt = new Date();
+      await rec.save();
+    } else {
+      return res.status(400).json({ error: 'Invalid punch action' });
+    }
+
+    await logAudit(req, 'UPDATE', 'Attendance', rec._id.toString(), {
+      action,
+      employeeName: emp.name,
+      date,
+      time,
+      status: rec.status
+    });
+    res.json(rec);
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+
+app.post('/api/attendance/bulk', authenticateToken, requirePermission('attendance', 'edit'), async (req: any, res) => {
+  try {
+    const items = Array.isArray(req.body.items) ? req.body.items : [];
+    if (items.length === 0) return res.status(400).json({ error: 'No attendance items provided' });
+
+    const allEmps: any[] = await Employee.find();
+    const allShifts: any[] = await WorkShift.find();
+    const defaultShift = allShifts.find((s) => s.isDefault) || allShifts[0];
+    const policy = await getOrCreatePolicy();
+    const results: any[] = [];
+    const errors: string[] = [];
+
+    for (const item of items) {
+      const emp = allEmps.find(
+        (e) =>
+          (item.employeeId && e._id.toString() === String(item.employeeId)) ||
+          (item.employeeCode && (e.employeeCode || '').toLowerCase() === String(item.employeeCode).trim().toLowerCase()) ||
+          (item.employeeName && e.name.toLowerCase() === String(item.employeeName).trim().toLowerCase())
+      );
+      if (!emp) {
+        errors.push(`Employee not found: ${item.employeeCode || item.employeeName || item.employeeId}`);
+        continue;
+      }
+      const date = String(item.date || toLocalIsoDate()).slice(0, 10);
+      const shift = allShifts.find((s) => s._id.toString() === (item.shiftId || emp.shiftId)) || defaultShift;
+      const nonWorking = ['Absent', 'On Leave', 'Holiday', 'Week Off'];
+      const checkIn = item.checkIn !== undefined ? item.checkIn : (!nonWorking.includes(item.status) ? shift?.startTime || '09:30' : '');
+      const checkOut = item.checkOut !== undefined ? item.checkOut : (!nonWorking.includes(item.status) ? shift?.endTime || '18:30' : '');
+      const metrics =
+        checkIn || checkOut
+          ? computeServerAttendanceMetrics({
+              checkIn: checkIn || undefined,
+              checkOut: checkOut || undefined,
+              totalBreakMinutes: item.totalBreakMinutes ?? (item.status === 'Half Day' ? 15 : shift?.breakMinutes ?? 60),
+              shift,
+              policy,
+              explicitStatus: item.status
+            })
+          : { totalBreakMinutes: 0, workHours: 0, lateMinutes: 0, earlyLeaveMinutes: 0, overtimeHours: 0, suggestedStatus: item.status || 'Absent' };
+
+      const saved = await Attendance.findOneAndUpdate(
+        { employeeId: emp._id.toString(), date },
+        {
+          $set: {
+            employeeId: emp._id.toString(),
+            employeeName: emp.name,
+            employeeCode: emp.employeeCode,
+            department: emp.department || 'Operations',
+            date,
+            shiftId: shift?._id?.toString(),
+            shiftName: shift?.name || 'General Day Shift',
+            status: item.status || metrics.suggestedStatus,
+            checkIn: checkIn || undefined,
+            checkOut: checkOut || undefined,
+            totalBreakMinutes: metrics.totalBreakMinutes,
+            workHours: metrics.workHours,
+            lateMinutes: metrics.lateMinutes,
+            earlyLeaveMinutes: metrics.earlyLeaveMinutes,
+            overtimeHours: metrics.overtimeHours,
+            workMode: item.workMode || (item.status === 'WFH' ? 'Remote' : item.status === 'On Duty' ? 'Field' : 'On-Site'),
+            checkInMethod: item.checkInMethod || 'Bulk Import',
+            location: item.location || (item.status === 'WFH' ? 'Remote / WFH' : 'Main Office'),
+            notes: item.notes,
+            markedBy: req.user?.name || 'Bulk Action',
+            updatedAt: new Date()
+          }
+        },
+        { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
+      );
+      results.push(saved);
+    }
+
+    await logAudit(req, 'CREATE', 'Attendance', 'BULK', { count: results.length, errors: errors.length });
+    res.json({ saved: results.length, errors, records: results });
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+
+app.put('/api/attendance/:id', authenticateToken, requirePermission('attendance', 'edit'), async (req: any, res) => {
+  try {
+    const existing: any = await Attendance.findById(req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Attendance record not found' });
+    const emp: any = await Employee.findById(existing.employeeId).catch(() => null);
+    const shift = await resolveShiftForEmployee(emp, req.body.shiftId || existing.shiftId);
+    const policy = await getOrCreatePolicy();
+    const checkIn = req.body.checkIn !== undefined ? req.body.checkIn : existing.checkIn;
+    const checkOut = req.body.checkOut !== undefined ? req.body.checkOut : existing.checkOut;
+    const status = req.body.status ?? existing.status;
+    const nonWorking = ['Absent', 'On Leave', 'Holiday', 'Week Off'];
+    const metrics =
+      nonWorking.includes(status) && !checkIn
+        ? { totalBreakMinutes: 0, workHours: 0, lateMinutes: 0, earlyLeaveMinutes: 0, overtimeHours: 0, suggestedStatus: status }
+        : computeServerAttendanceMetrics({
+            checkIn,
+            checkOut,
+            breaks: req.body.breaks ?? existing.breaks,
+            totalBreakMinutes: req.body.totalBreakMinutes ?? existing.totalBreakMinutes,
+            shift,
+            policy,
+            explicitStatus: status
+          });
+
+    const updated = await Attendance.findByIdAndUpdate(
+      req.params.id,
+      {
+        ...req.body,
+        shiftId: shift?._id?.toString(),
+        shiftName: shift?.name || existing.shiftName,
+        status,
+        checkIn: checkIn || undefined,
+        checkOut: checkOut || undefined,
+        totalBreakMinutes: metrics.totalBreakMinutes,
+        workHours: metrics.workHours,
+        lateMinutes: metrics.lateMinutes,
+        earlyLeaveMinutes: metrics.earlyLeaveMinutes,
+        overtimeHours: metrics.overtimeHours,
+        updatedAt: new Date()
+      },
+      { returnDocument: 'after' }
+    );
+    await logAudit(req, 'UPDATE', 'Attendance', req.params.id, { employeeName: existing.employeeName, date: existing.date, status });
+    res.json(updated);
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+
+app.patch('/api/attendance/:id/overtime', authenticateToken, requirePermission('attendance', 'approve'), async (req: any, res) => {
+  try {
+    const overtimeApproved = Boolean(req.body.overtimeApproved);
+    const updated = await Attendance.findByIdAndUpdate(
+      req.params.id,
+      { overtimeApproved, updatedAt: new Date() },
+      { returnDocument: 'after' }
+    );
+    if (!updated) return res.status(404).json({ error: 'Attendance record not found' });
+    await logAudit(req, 'UPDATE', 'Attendance', req.params.id, { overtimeApproved, overtimeHours: updated.overtimeHours });
+    res.json(updated);
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+
+app.post('/api/attendance/overtime/approve-bulk', authenticateToken, requirePermission('attendance', 'approve'), async (req: any, res) => {
+  try {
+    const { month, approved } = req.body;
+    const filter: any = { overtimeHours: { $gt: 0 } };
+    if (month) filter.date = new RegExp(`^${String(month).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`);
+    const r = await Attendance.updateMany(filter, { overtimeApproved: Boolean(approved), updatedAt: new Date() });
+    await logAudit(req, 'UPDATE', 'Attendance', month || 'ALL', { action: 'BULK_OT_APPROVAL', approved: Boolean(approved), count: r.modifiedCount });
+    res.json({ updated: r.modifiedCount });
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+
+app.delete('/api/attendance/:id', authenticateToken, requirePermission('attendance', 'delete'), async (req, res) => {
+  try {
+    await Attendance.findByIdAndDelete(req.params.id);
+    await logAudit(req, 'DELETE', 'Attendance', req.params.id);
+    res.json({ message: 'Attendance record deleted' });
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+
+// Leaves CRUD + Approval Auto-Sync
+app.get('/api/leaves', authenticateToken, requireAnyPermission([['attendance', 'view'], ['staff', 'view']]), async (req, res) => {
+  const u = (req as any).user;
+  const filter: any = {};
+  if (req.query.status && req.query.status !== 'ALL') filter.status = String(req.query.status);
+  if (!isAttendanceTeamScope(u)) {
+    const selfEmp = await findOrProvisionCallerEmployee(u, true);
+    if (!selfEmp) return res.json([]);
+    filter.employeeId = selfEmp._id.toString();
+  } else if (req.query.employeeId) {
+    filter.employeeId = String(req.query.employeeId);
+  }
+  res.json(await LeaveRequest.find(filter).sort({ appliedOn: -1 }));
+});
+
+app.post('/api/leaves', authenticateToken, requirePermission('attendance', 'create'), async (req, res) => {
+  try {
+    const u = (req as any).user;
+    let targetEmpId = req.body.employeeId;
+    if (!isAttendanceTeamScope(u)) {
+      const selfEmp = await findOrProvisionCallerEmployee(u, true);
+      if (!selfEmp) return res.status(403).json({ error: 'No linked employee profile found for your account' });
+      if (targetEmpId && String(targetEmpId) !== String(selfEmp._id)) {
+        return res.status(403).json({ error: 'Staff self-service can only apply leave for your own profile' });
+      }
+      targetEmpId = selfEmp._id.toString();
+    }
+    const emp: any = await Employee.findById(targetEmpId);
+    if (!emp) return res.status(404).json({ error: 'Employee not found' });
+    const leave = await LeaveRequest.create({
+      ...req.body,
+      employeeId: emp._id.toString(),
+      employeeName: emp.name,
+      department: emp.department || 'Operations',
+      days: Number(req.body.days || 1),
+      appliedOn: new Date()
+    });
+    await logAudit(req, 'CREATE', 'LeaveRequest', leave._id.toString(), { employeeName: emp.name, leaveType: leave.leaveType, days: leave.days });
+    res.status(201).json(leave);
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+
+app.patch('/api/leaves/:id/status', authenticateToken, requirePermission('attendance', 'approve'), async (req: any, res) => {
+  try {
+    const { status, reviewerNote } = req.body;
+    const leave: any = await LeaveRequest.findById(req.params.id);
+    if (!leave) return res.status(404).json({ error: 'Leave request not found' });
+
+    leave.status = status;
+    leave.reviewerNote = reviewerNote;
+    leave.reviewedBy = req.user?.name || 'Admin';
+    leave.reviewedAt = new Date();
+    await leave.save();
+
+    // Auto-sync approved leave dates into Attendance register
+    if (status === 'Approved') {
+      const emp: any = await Employee.findById(leave.employeeId).catch(() => null);
+      const shift = await resolveShiftForEmployee(emp);
+      const holidays = await Holiday.find().lean();
+      const holidaySet = new Set(holidays.map((h: any) => h.date));
+      const weeklyOffs = emp?.weeklyOffDays?.length ? emp.weeklyOffDays : shift?.weeklyOffDays || [0];
+
+      for (const dt of enumerateIsoDates(leave.startDate, leave.endDate)) {
+        if (holidaySet.has(dt) || weeklyOffs.includes(getIsoDayOfWeek(dt))) continue;
+        await Attendance.findOneAndUpdate(
+          { employeeId: leave.employeeId, date: dt },
+          {
+            $set: {
+              employeeId: leave.employeeId,
+              employeeName: leave.employeeName,
+              employeeCode: emp?.employeeCode,
+              department: leave.department || emp?.department || 'Operations',
+              date: dt,
+              shiftId: shift?._id?.toString(),
+              shiftName: shift?.name || 'General Day Shift',
+              status: leave.isHalfDay ? 'Half Day' : 'On Leave',
+              workHours: 0,
+              lateMinutes: 0,
+              earlyLeaveMinutes: 0,
+              overtimeHours: 0,
+              totalBreakMinutes: 0,
+              workMode: 'On-Site',
+              checkInMethod: 'Manual',
+              notes: `${leave.leaveType}: ${leave.reason}`,
+              markedBy: `Leave Approved (${req.user?.name || 'Admin'})`,
+              updatedAt: new Date()
+            }
+          },
+          { upsert: true, setDefaultsOnInsert: true }
+        );
+      }
+    }
+
+    await logAudit(req, 'UPDATE', 'LeaveRequest', leave._id.toString(), { employeeName: leave.employeeName, status });
+    res.json(leave);
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+
+app.delete('/api/leaves/:id', authenticateToken, requirePermission('attendance', 'delete'), async (req, res) => {
+  try {
+    await LeaveRequest.findByIdAndDelete(req.params.id);
+    await logAudit(req, 'DELETE', 'LeaveRequest', req.params.id);
+    res.json({ message: 'Leave request deleted' });
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+
+// Attendance Regularization Queue
+app.get('/api/regularizations', authenticateToken, requireAnyPermission([['attendance', 'view'], ['staff', 'view']]), async (req, res) => {
+  const u = (req as any).user;
+  const filter: any = {};
+  if (!isAttendanceTeamScope(u)) {
+    const selfEmp = await findOrProvisionCallerEmployee(u, true);
+    if (!selfEmp) return res.json([]);
+    filter.employeeId = selfEmp._id.toString();
+  }
+  res.json(await AttendanceRegularization.find(filter).sort({ createdAt: -1 }));
+});
+
+app.post('/api/regularizations', authenticateToken, requirePermission('attendance', 'create'), async (req, res) => {
+  try {
+    const u = (req as any).user;
+    let targetEmpId = req.body.employeeId;
+    if (!isAttendanceTeamScope(u)) {
+      const selfEmp = await findOrProvisionCallerEmployee(u, true);
+      if (!selfEmp) return res.status(403).json({ error: 'No linked employee profile found for your account' });
+      if (targetEmpId && String(targetEmpId) !== String(selfEmp._id)) {
+        return res.status(403).json({ error: 'Staff self-service can only submit correction requests for your own profile' });
+      }
+      targetEmpId = selfEmp._id.toString();
+    }
+    const emp: any = await Employee.findById(targetEmpId);
+    if (!emp) return res.status(404).json({ error: 'Employee not found' });
+    const reg = await AttendanceRegularization.create({
+      ...req.body,
+      employeeId: emp._id.toString(),
+      employeeName: emp.name,
+      department: emp.department || 'Operations'
+    });
+    await logAudit(req, 'CREATE', 'AttendanceRegularization', reg._id.toString(), { employeeName: emp.name, date: reg.date, requestType: reg.requestType });
+    res.status(201).json(reg);
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+
+app.patch('/api/regularizations/:id/status', authenticateToken, requirePermission('attendance', 'approve'), async (req: any, res) => {
+  try {
+    const { status, reviewerNote } = req.body;
+    const reg: any = await AttendanceRegularization.findById(req.params.id);
+    if (!reg) return res.status(404).json({ error: 'Regularization request not found' });
+
+    reg.status = status;
+    reg.reviewerNote = reviewerNote;
+    reg.reviewedBy = req.user?.name || 'Admin';
+    reg.reviewedAt = new Date();
+    await reg.save();
+
+    if (status === 'Approved') {
+      const emp: any = await Employee.findById(reg.employeeId).catch(() => null);
+      const shift = await resolveShiftForEmployee(emp);
+      const policy = await getOrCreatePolicy();
+      const metrics = computeServerAttendanceMetrics({
+        checkIn: reg.requestedCheckIn,
+        checkOut: reg.requestedCheckOut,
+        totalBreakMinutes: shift?.breakMinutes ?? 60,
+        shift,
+        policy,
+        explicitStatus: reg.requestedStatus
+      });
+      await Attendance.findOneAndUpdate(
+        { employeeId: reg.employeeId, date: reg.date },
+        {
+          $set: {
+            employeeId: reg.employeeId,
+            employeeName: reg.employeeName,
+            employeeCode: emp?.employeeCode,
+            department: reg.department || emp?.department || 'Operations',
+            date: reg.date,
+            shiftId: shift?._id?.toString(),
+            shiftName: shift?.name || 'General Day Shift',
+            status: reg.requestedStatus,
+            checkIn: reg.requestedCheckIn || undefined,
+            checkOut: reg.requestedCheckOut || undefined,
+            totalBreakMinutes: metrics.totalBreakMinutes,
+            workHours: metrics.workHours,
+            lateMinutes: reg.requestType === 'Late Arrival Waiver' ? 0 : metrics.lateMinutes,
+            earlyLeaveMinutes: metrics.earlyLeaveMinutes,
+            overtimeHours: metrics.overtimeHours,
+            workMode: reg.requestedStatus === 'WFH' ? 'Remote' : reg.requestedStatus === 'On Duty' ? 'Field' : 'On-Site',
+            checkInMethod: 'Manual',
+            regularized: true,
+            regularizationReason: `${reg.requestType}: ${reg.reason}`,
+            notes: reviewerNote ? `${reg.reason} (Approved: ${reviewerNote})` : reg.reason,
+            markedBy: `Regularized (${req.user?.name || 'Admin'})`,
+            updatedAt: new Date()
+          }
+        },
+        { upsert: true, setDefaultsOnInsert: true }
+      );
+    }
+
+    await logAudit(req, 'UPDATE', 'AttendanceRegularization', reg._id.toString(), { employeeName: reg.employeeName, date: reg.date, status });
+    res.json(reg);
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+
+app.delete('/api/regularizations/:id', authenticateToken, requirePermission('attendance', 'delete'), async (req, res) => {
+  try {
+    await AttendanceRegularization.findByIdAndDelete(req.params.id);
+    await logAudit(req, 'DELETE', 'AttendanceRegularization', req.params.id);
+    res.json({ message: 'Regularization deleted' });
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+
+// Holidays
+app.get('/api/holidays', authenticateToken, requireAnyPermission([['attendance', 'view'], ['staff', 'view']]), async (req, res) => {
+  res.json(await Holiday.find().sort({ date: 1 }));
+});
+app.post('/api/holidays', authenticateToken, requirePermission('attendance', 'approve'), async (req, res) => {
+  try {
+    const h = await Holiday.create(req.body);
+    await logAudit(req, 'CREATE', 'Holiday', h._id.toString(), { name: h.name, date: h.date });
+    res.status(201).json(h);
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+app.put('/api/holidays/:id', authenticateToken, requirePermission('attendance', 'approve'), async (req, res) => {
+  try {
+    const h = await Holiday.findByIdAndUpdate(req.params.id, req.body, { returnDocument: 'after' });
+    if (!h) return res.status(404).json({ error: 'Holiday not found' });
+    res.json(h);
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+app.post('/api/holidays/:id/apply', authenticateToken, requirePermission('attendance', 'approve'), async (req: any, res) => {
+  try {
+    const h: any = await Holiday.findById(req.params.id);
+    if (!h) return res.status(404).json({ error: 'Holiday not found' });
+    const activeEmps: any[] = await Employee.find({ status: 'Active' });
+    for (const emp of activeEmps) {
+      await Attendance.findOneAndUpdate(
+        { employeeId: emp._id.toString(), date: h.date },
+        {
+          $set: {
+            employeeId: emp._id.toString(),
+            employeeName: emp.name,
+            employeeCode: emp.employeeCode,
+            department: emp.department || 'Operations',
+            date: h.date,
+            shiftId: emp.shiftId,
+            shiftName: emp.shiftName || 'General Day Shift',
+            status: 'Holiday',
+            workHours: 0,
+            lateMinutes: 0,
+            earlyLeaveMinutes: 0,
+            overtimeHours: 0,
+            totalBreakMinutes: 0,
+            workMode: 'On-Site',
+            checkInMethod: 'Manual',
+            location: h.name,
+            notes: `Holiday: ${h.name}`,
+            markedBy: req.user?.name || 'Admin',
+            updatedAt: new Date()
+          }
+        },
+        { upsert: true, setDefaultsOnInsert: true }
+      );
+    }
+    await logAudit(req, 'UPDATE', 'Holiday', h._id.toString(), { action: 'APPLY_TO_ATTENDANCE', date: h.date, count: activeEmps.length });
+    res.json({ applied: activeEmps.length, holiday: h });
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+app.delete('/api/holidays/:id', authenticateToken, requirePermission('attendance', 'approve'), async (req, res) => {
+  try {
+    await Holiday.findByIdAndDelete(req.params.id);
+    await logAudit(req, 'DELETE', 'Holiday', req.params.id);
+    res.json({ message: 'Holiday deleted' });
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+
+// Attendance Policy
+app.get('/api/attendance-policy', authenticateToken, requireAnyPermission([['attendance', 'view'], ['staff', 'view']]), async (req, res) => {
+  res.json(await getOrCreatePolicy());
+});
+app.put('/api/attendance-policy', authenticateToken, requireAnyPermission([['attendance', 'delete'], ['settings', 'edit']]), async (req, res) => {
+  try {
+    const policy = await getOrCreatePolicy();
+    Object.assign(policy, req.body);
+    await policy.save();
+    await logAudit(req, 'UPDATE', 'AttendancePolicy', policy._id.toString(), {
+      standardWorkingDaysPerMonth: policy.standardWorkingDaysPerMonth,
+      overtimeEnabled: policy.overtimeEnabled,
+      enableLatePenalty: policy.enableLatePenalty
+    });
+    res.json(policy);
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+
 // ----------------------------------------------------
 // GST Filings CRUD
 // ----------------------------------------------------
-app.get('/api/gst-filings', authenticateToken, async (req, res) => {
+app.get('/api/gst-filings', authenticateToken, requirePermission('gst', 'view'), async (req, res) => {
   res.json(await GstFiling.find().sort({ createdAt: -1 }));
 });
-app.post('/api/gst-filings', authenticateToken, async (req, res) => {
+app.post('/api/gst-filings', authenticateToken, requirePermission('gst', 'create'), async (req, res) => {
   try {
     const outputTax = Number(req.body.outputTax || 0);
     const inputTaxCredit = Number(req.body.inputTaxCredit || 0);
@@ -2540,7 +5112,7 @@ app.post('/api/gst-filings', authenticateToken, async (req, res) => {
     res.status(201).json(filing);
   } catch (err: any) { res.status(400).json({ error: err.message }); }
 });
-app.put('/api/gst-filings/:id', authenticateToken, async (req, res) => {
+app.put('/api/gst-filings/:id', authenticateToken, requirePermission('gst', 'edit'), async (req, res) => {
   try {
     const filing = await GstFiling.findByIdAndUpdate(req.params.id, req.body, { returnDocument: 'after' });
     if (!filing) return res.status(404).json({ error: 'GST filing not found' });
@@ -2548,7 +5120,7 @@ app.put('/api/gst-filings/:id', authenticateToken, async (req, res) => {
     res.json(filing);
   } catch (err: any) { res.status(400).json({ error: err.message }); }
 });
-app.delete('/api/gst-filings/:id', authenticateToken, async (req, res) => {
+app.delete('/api/gst-filings/:id', authenticateToken, requirePermission('gst', 'delete'), async (req, res) => {
   try {
     await GstFiling.findByIdAndDelete(req.params.id);
     await logAudit(req, 'DELETE', 'GstFiling', req.params.id);
@@ -2559,11 +5131,11 @@ app.delete('/api/gst-filings/:id', authenticateToken, async (req, res) => {
 // ----------------------------------------------------
 // Audit Logs CRUD
 // ----------------------------------------------------
-app.get('/api/audit-logs', authenticateToken, async (req, res) => {
+app.get('/api/audit-logs', authenticateToken, requirePermission('audit-logs', 'view'), async (req, res) => {
   const logs = await AuditLog.find().sort({ timestamp: -1 }).limit(200);
   res.json(logs);
 });
-app.post('/api/audit-logs', authenticateToken, async (req, res) => {
+app.post('/api/audit-logs', authenticateToken, requirePermission('audit-logs', 'create'), async (req, res) => {
   try {
     const user = (req as any).user;
     const log = await AuditLog.create({
@@ -2578,13 +5150,13 @@ app.post('/api/audit-logs', authenticateToken, async (req, res) => {
     res.status(201).json(log);
   } catch (err: any) { res.status(400).json({ error: err.message }); }
 });
-app.delete('/api/audit-logs/:id', authenticateToken, async (req, res) => {
+app.delete('/api/audit-logs/:id', authenticateToken, requirePermission('audit-logs', 'delete'), async (req, res) => {
   try {
     await AuditLog.findByIdAndDelete(req.params.id);
     res.json({ message: 'Audit log deleted' });
   } catch (err: any) { res.status(400).json({ error: err.message }); }
 });
-app.delete('/api/audit-logs', authenticateToken, async (req, res) => {
+app.delete('/api/audit-logs', authenticateToken, requirePermission('audit-logs', 'delete'), async (req, res) => {
   try {
     await AuditLog.deleteMany({});
     await logAudit(req, 'DELETE', 'AuditLog', '', { message: 'Cleared audit log history' });
@@ -2595,7 +5167,7 @@ app.delete('/api/audit-logs', authenticateToken, async (req, res) => {
 // ----------------------------------------------------
 // Vehicles & Fleet Management CRUD + Document Uploads
 // ----------------------------------------------------
-app.get('/api/vehicles', authenticateToken, async (req, res) => {
+app.get('/api/vehicles', authenticateToken, requirePermission('vehicles', 'view'), async (req, res) => {
   try {
     const vehicles = await Vehicle.find().sort({ createdAt: -1 });
     res.json(vehicles);
@@ -2604,7 +5176,7 @@ app.get('/api/vehicles', authenticateToken, async (req, res) => {
   }
 });
 
-app.get('/api/vehicles/:id', authenticateToken, async (req, res) => {
+app.get('/api/vehicles/:id', authenticateToken, requirePermission('vehicles', 'view'), async (req, res) => {
   try {
     const vehicle = await Vehicle.findById(req.params.id);
     if (!vehicle) return res.status(404).json({ error: 'Vehicle not found' });
@@ -2614,7 +5186,7 @@ app.get('/api/vehicles/:id', authenticateToken, async (req, res) => {
   }
 });
 
-app.post('/api/vehicles', authenticateToken, async (req, res) => {
+app.post('/api/vehicles', authenticateToken, requirePermission('vehicles', 'create'), async (req, res) => {
   try {
     const payload = {
       ...req.body,
@@ -2644,7 +5216,7 @@ app.post('/api/vehicles', authenticateToken, async (req, res) => {
   }
 });
 
-app.put('/api/vehicles/:id', authenticateToken, async (req, res) => {
+app.put('/api/vehicles/:id', authenticateToken, requirePermission('vehicles', 'edit'), async (req, res) => {
   try {
     const payload: any = {
       ...req.body,
@@ -2672,7 +5244,7 @@ app.put('/api/vehicles/:id', authenticateToken, async (req, res) => {
   }
 });
 
-app.patch('/api/vehicles/:id/status', authenticateToken, async (req, res) => {
+app.patch('/api/vehicles/:id/status', authenticateToken, requirePermission('vehicles', 'edit'), async (req, res) => {
   try {
     const { status } = req.body;
     const allowed = ['Active', 'On Trip', 'Under Maintenance', 'Idle', 'Inactive'];
@@ -2695,10 +5267,15 @@ app.patch('/api/vehicles/:id/status', authenticateToken, async (req, res) => {
   }
 });
 
-app.delete('/api/vehicles/:id', authenticateToken, async (req, res) => {
+app.delete('/api/vehicles/:id', authenticateToken, requirePermission('vehicles', 'delete'), async (req, res) => {
   try {
     const vehicle = await Vehicle.findByIdAndDelete(req.params.id);
     if (!vehicle) return res.status(404).json({ error: 'Vehicle not found' });
+    await Promise.all([
+      VehicleService.deleteMany({ vehicleId: req.params.id }),
+      VehicleTrip.deleteMany({ vehicleId: req.params.id }),
+      VehicleFuel.deleteMany({ vehicleId: req.params.id })
+    ]);
     await logAudit(req, 'DELETE', 'Vehicle', req.params.id, {
       registrationNumber: vehicle.registrationNumber,
       vehicleName: vehicle.vehicleName
@@ -2709,6 +5286,222 @@ app.delete('/api/vehicles/:id', authenticateToken, async (req, res) => {
   }
 });
 
+// Helper: keep Vehicle master odometer, service schedule, and status synchronized with fleet logs
+async function syncVehicleFromService(doc: any) {
+  const veh: any = await Vehicle.findById(doc.vehicleId);
+  if (!veh) return;
+  const nextOdo = Number(doc.odometerKm || 0);
+  if (nextOdo > Number(veh.odometerKm || 0)) veh.odometerKm = nextOdo;
+  if (doc.status === 'Completed') {
+    veh.lastServiceDate = doc.serviceDate || veh.lastServiceDate;
+    if (doc.nextServiceDate) veh.nextServiceDate = doc.nextServiceDate;
+    if (doc.nextServiceOdometerKm) veh.nextServiceOdometerKm = Number(doc.nextServiceOdometerKm);
+    if (veh.status === 'Under Maintenance') veh.status = 'Active';
+  } else if (doc.status === 'In Progress') {
+    veh.status = 'Under Maintenance';
+  }
+  veh.updatedAt = new Date();
+  await veh.save();
+}
+
+async function syncVehicleFromTrip(doc: any) {
+  const veh: any = await Vehicle.findById(doc.vehicleId);
+  if (!veh) return;
+  const maxOdo = Math.max(Number(doc.startOdometerKm || 0), Number(doc.endOdometerKm || 0));
+  if (maxOdo > Number(veh.odometerKm || 0)) veh.odometerKm = maxOdo;
+  if (doc.driverName) veh.driverName = doc.driverName;
+  if (doc.driverPhone) veh.driverPhone = doc.driverPhone;
+  if (doc.status === 'In Transit') {
+    veh.status = 'On Trip';
+    if (doc.origin && doc.destination) veh.currentLocation = `${doc.origin} → ${doc.destination}`;
+  } else if (doc.status === 'Completed') {
+    if (doc.destination) veh.currentLocation = doc.destination;
+    if (veh.status === 'On Trip') veh.status = 'Active';
+  }
+  veh.updatedAt = new Date();
+  await veh.save();
+}
+
+// Vehicle Service & Repairs Logs
+app.get('/api/vehicle-services', authenticateToken, requirePermission('vehicles', 'view'), async (_req, res) => {
+  res.json(await VehicleService.find().sort({ serviceDate: -1, createdAt: -1 }));
+});
+app.post('/api/vehicle-services', authenticateToken, requirePermission('vehicles', 'create'), async (req, res) => {
+  try {
+    const veh: any = await Vehicle.findById(req.body.vehicleId);
+    if (!veh) return res.status(404).json({ error: 'Vehicle not found' });
+    const record = await VehicleService.create({
+      ...req.body,
+      vehicleId: veh._id.toString(),
+      registrationNumber: veh.registrationNumber,
+      vehicleName: veh.vehicleName,
+      odometerKm: Number(req.body.odometerKm ?? veh.odometerKm ?? 0),
+      nextServiceOdometerKm: req.body.nextServiceOdometerKm ? Number(req.body.nextServiceOdometerKm) : undefined,
+      cost: Number(req.body.cost || 0)
+    });
+    await syncVehicleFromService(record);
+    await logAudit(req, 'CREATE', 'VehicleService', record._id.toString(), {
+      registrationNumber: veh.registrationNumber,
+      serviceType: record.serviceType,
+      cost: record.cost,
+      status: record.status
+    });
+    res.status(201).json(record);
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+app.put('/api/vehicle-services/:id', authenticateToken, requirePermission('vehicles', 'edit'), async (req, res) => {
+  try {
+    const record = await VehicleService.findByIdAndUpdate(
+      req.params.id,
+      {
+        ...req.body,
+        odometerKm: req.body.odometerKm !== undefined ? Number(req.body.odometerKm) : undefined,
+        nextServiceOdometerKm: req.body.nextServiceOdometerKm !== undefined ? Number(req.body.nextServiceOdometerKm) : undefined,
+        cost: req.body.cost !== undefined ? Number(req.body.cost) : undefined
+      },
+      { returnDocument: 'after' }
+    );
+    if (!record) return res.status(404).json({ error: 'Service record not found' });
+    await syncVehicleFromService(record);
+    await logAudit(req, 'UPDATE', 'VehicleService', record._id.toString(), { status: record.status, cost: record.cost });
+    res.json(record);
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+app.delete('/api/vehicle-services/:id', authenticateToken, requirePermission('vehicles', 'delete'), async (req, res) => {
+  try {
+    await VehicleService.findByIdAndDelete(req.params.id);
+    await logAudit(req, 'DELETE', 'VehicleService', req.params.id);
+    res.json({ message: 'Service record deleted' });
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+
+// Vehicle Trips & Dispatch Sheets
+app.get('/api/vehicle-trips', authenticateToken, requirePermission('vehicles', 'view'), async (_req, res) => {
+  res.json(await VehicleTrip.find().sort({ departureDate: -1, createdAt: -1 }));
+});
+app.post('/api/vehicle-trips', authenticateToken, requirePermission('vehicles', 'create'), async (req, res) => {
+  try {
+    const veh: any = await Vehicle.findById(req.body.vehicleId);
+    if (!veh) return res.status(404).json({ error: 'Vehicle not found' });
+    const startOdo = Number(req.body.startOdometerKm ?? veh.odometerKm ?? 0);
+    const endOdo = req.body.endOdometerKm !== undefined && req.body.endOdometerKm !== '' ? Number(req.body.endOdometerKm) : undefined;
+    const distanceKm = endOdo !== undefined && endOdo >= startOdo ? endOdo - startOdo : Number(req.body.distanceKm || 0);
+    const record = await VehicleTrip.create({
+      ...req.body,
+      tripNumber: req.body.tripNumber || `TRP-${new Date().getFullYear()}-${String(Math.floor(100 + Math.random() * 899))}`,
+      vehicleId: veh._id.toString(),
+      registrationNumber: veh.registrationNumber,
+      vehicleName: veh.vehicleName,
+      driverName: req.body.driverName || veh.driverName || 'Assigned Driver',
+      driverPhone: req.body.driverPhone || veh.driverPhone || '',
+      startOdometerKm: startOdo,
+      endOdometerKm: endOdo,
+      distanceKm,
+      freightRevenue: Number(req.body.freightRevenue || 0),
+      tripExpense: Number(req.body.tripExpense || 0)
+    });
+    await syncVehicleFromTrip(record);
+    await logAudit(req, 'CREATE', 'VehicleTrip', record._id.toString(), {
+      tripNumber: record.tripNumber,
+      registrationNumber: veh.registrationNumber,
+      route: `${record.origin} -> ${record.destination}`
+    });
+    res.status(201).json(record);
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+app.put('/api/vehicle-trips/:id', authenticateToken, requirePermission('vehicles', 'edit'), async (req, res) => {
+  try {
+    const existing: any = await VehicleTrip.findById(req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Trip record not found' });
+    const startOdo = Number(req.body.startOdometerKm ?? existing.startOdometerKm ?? 0);
+    const endOdo = req.body.endOdometerKm !== undefined && req.body.endOdometerKm !== '' ? Number(req.body.endOdometerKm) : existing.endOdometerKm;
+    const distanceKm = endOdo !== undefined && endOdo >= startOdo ? endOdo - startOdo : Number(req.body.distanceKm ?? existing.distanceKm ?? 0);
+    const updated = await VehicleTrip.findByIdAndUpdate(
+      req.params.id,
+      { ...req.body, startOdometerKm: startOdo, endOdometerKm: endOdo, distanceKm },
+      { returnDocument: 'after' }
+    );
+    await syncVehicleFromTrip(updated);
+    await logAudit(req, 'UPDATE', 'VehicleTrip', req.params.id, { status: updated?.status, distanceKm });
+    res.json(updated);
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+app.delete('/api/vehicle-trips/:id', authenticateToken, requirePermission('vehicles', 'delete'), async (req, res) => {
+  try {
+    await VehicleTrip.findByIdAndDelete(req.params.id);
+    await logAudit(req, 'DELETE', 'VehicleTrip', req.params.id);
+    res.json({ message: 'Trip record deleted' });
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+
+// Vehicle Fuel & Mileage Logs
+app.get('/api/vehicle-fuel', authenticateToken, requirePermission('vehicles', 'view'), async (_req, res) => {
+  res.json(await VehicleFuel.find().sort({ date: -1, createdAt: -1 }));
+});
+app.post('/api/vehicle-fuel', authenticateToken, requirePermission('vehicles', 'create'), async (req, res) => {
+  try {
+    const veh: any = await Vehicle.findById(req.body.vehicleId);
+    if (!veh) return res.status(404).json({ error: 'Vehicle not found' });
+    const litres = Number(req.body.litres || 0);
+    const rate = Number(req.body.ratePerLitre || 0);
+    const odo = Number(req.body.odometerKm || veh.odometerKm || 0);
+    const prevFuel: any = await VehicleFuel.findOne({ vehicleId: veh._id.toString(), odometerKm: { $lt: odo } }).sort({ odometerKm: -1 }).lean();
+    const prevOdo = prevFuel?.odometerKm;
+    const mileageKmpl = prevOdo && odo > prevOdo && litres > 0 ? Number(((odo - prevOdo) / litres).toFixed(1)) : undefined;
+    const totalCost = req.body.totalCost !== undefined && Number(req.body.totalCost) > 0
+      ? Number(req.body.totalCost)
+      : Number((litres * rate).toFixed(2));
+    const record = await VehicleFuel.create({
+      ...req.body,
+      vehicleId: veh._id.toString(),
+      registrationNumber: veh.registrationNumber,
+      vehicleName: veh.vehicleName,
+      fuelType: req.body.fuelType || veh.fuelType,
+      litres,
+      ratePerLitre: rate,
+      totalCost,
+      odometerKm: odo,
+      previousOdometerKm: prevOdo,
+      mileageKmpl
+    });
+    if (odo > Number(veh.odometerKm || 0)) {
+      veh.odometerKm = odo;
+      veh.updatedAt = new Date();
+      await veh.save();
+    }
+    await logAudit(req, 'CREATE', 'VehicleFuel', record._id.toString(), {
+      registrationNumber: veh.registrationNumber,
+      litres,
+      totalCost,
+      mileageKmpl
+    });
+    res.status(201).json(record);
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+app.put('/api/vehicle-fuel/:id', authenticateToken, requirePermission('vehicles', 'edit'), async (req, res) => {
+  try {
+    const litres = Number(req.body.litres || 0);
+    const rate = Number(req.body.ratePerLitre || 0);
+    const odo = Number(req.body.odometerKm || 0);
+    const totalCost = req.body.totalCost !== undefined ? Number(req.body.totalCost) : Number((litres * rate).toFixed(2));
+    const updated = await VehicleFuel.findByIdAndUpdate(
+      req.params.id,
+      { ...req.body, litres, ratePerLitre: rate, odometerKm: odo, totalCost },
+      { returnDocument: 'after' }
+    );
+    if (!updated) return res.status(404).json({ error: 'Fuel record not found' });
+    await logAudit(req, 'UPDATE', 'VehicleFuel', updated._id.toString(), { litres, totalCost });
+    res.json(updated);
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+app.delete('/api/vehicle-fuel/:id', authenticateToken, requirePermission('vehicles', 'delete'), async (req, res) => {
+  try {
+    await VehicleFuel.findByIdAndDelete(req.params.id);
+    await logAudit(req, 'DELETE', 'VehicleFuel', req.params.id);
+    res.json({ message: 'Fuel record deleted' });
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+
 // ----------------------------------------------------
 // Settings CRUD
 // ----------------------------------------------------
@@ -2716,14 +5509,14 @@ app.get('/api/settings', async (req, res) => {
   const set = (await Settings.findOne()) || (await Settings.create({}));
   res.json(set);
 });
-app.put('/api/settings/:id', authenticateToken, async (req, res) => {
+app.put('/api/settings/:id', authenticateToken, requirePermission('settings', 'edit'), async (req, res) => {
   try {
     const set = await Settings.findByIdAndUpdate(req.params.id, req.body, { returnDocument: 'after' });
     await logAudit(req, 'UPDATE', 'Settings', req.params.id, { businessName: set?.businessName });
     res.json(set);
   } catch (err: any) { res.status(400).json({ error: err.message }); }
 });
-app.post('/api/settings/reset', authenticateToken, async (req, res) => {
+app.post('/api/settings/reset', authenticateToken, requirePermission('settings', 'manage'), async (req, res) => {
   try {
     let set = await Settings.findOne();
     if (set) {
@@ -2741,6 +5534,23 @@ app.post('/api/settings/reset', authenticateToken, async (req, res) => {
 app.post('/api/seed', async (req, res) => {
   try {
     const forceReset = Boolean(req.body?.reset || req.query.reset === 'true');
+    const existingUsers = await User.countDocuments();
+    if (forceReset && existingUsers > 0) {
+      const authHeader = req.headers['authorization'];
+      const token = authHeader && authHeader.split(' ')[1];
+      if (!token) return res.status(401).json({ error: 'Authentication required to reset database' });
+      try {
+        const decoded: any = jwt.verify(token, JWT_SECRET);
+        const callerDoc: any = await User.findById(decoded.userId).lean();
+        if (!callerDoc || callerDoc.isActive === false) return res.status(401).json({ error: 'Inactive or unknown account' });
+        const authCtx = await resolveUserAuthContext(callerDoc);
+        if (!hasPermission(authCtx, 'settings', 'manage')) {
+          return res.status(403).json({ error: `Access denied: '${authCtx.role}' role cannot reset database`, code: 'FORBIDDEN' });
+        }
+      } catch {
+        return res.status(401).json({ error: 'Invalid or expired token' });
+      }
+    }
     await seedDatabase(forceReset);
     res.json({ message: forceReset ? 'Full dummy database reset & loaded across all pages!' : 'Database seeded successfully' });
   } catch (err: any) {
@@ -2793,6 +5603,7 @@ async function startServer() {
     }
   }
 
+  let viteDevServer: { close: () => Promise<void> } | null = null;
   const isProd = process.env.NODE_ENV === 'production' || process.argv.includes('--prod');
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
@@ -2800,6 +5611,7 @@ async function startServer() {
       appType: 'spa',
       server: { middlewareMode: true, hmr: false, watch: null }
     });
+    viteDevServer = vite;
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
@@ -2840,6 +5652,14 @@ async function startServer() {
 
   const gracefulShutdown = async (signal: string) => {
     console.log(`\nReceived ${signal}. Shutting down BizERP Pro cleanly...`);
+    try {
+      if (typeof (httpServer as any).closeAllConnections === 'function') {
+        (httpServer as any).closeAllConnections();
+      }
+      if (viteDevServer) {
+        await viteDevServer.close();
+      }
+    } catch {}
     httpServer.close(async () => {
       try {
         await mongoose.disconnect();

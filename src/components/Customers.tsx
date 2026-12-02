@@ -221,7 +221,7 @@ export default function Customers() {
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div><label className="block text-xs font-bold text-slate-600 mb-1">Email</label><input type="email" value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} placeholder="e.g. billing@company.in" className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">GSTIN</label><input type="text" value={formData.gstin} onChange={(e) => setFormData({ ...formData, gstin: e.target.value.toUpperCase() })} placeholder="e.g. 27AABCU9603R1ZN" className="input-light font-mono uppercase" /></div>
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">GSTIN <span className="text-slate-400 font-medium">(Optional)</span></label><input type="text" value={formData.gstin} onChange={(e) => setFormData({ ...formData, gstin: e.target.value.toUpperCase() })} placeholder="Optional — leave blank for Non-GST" className="input-light font-mono uppercase" /></div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                 <div><label className="block text-xs font-bold text-slate-600 mb-1">City</label><input type="text" value={formData.city} onChange={(e) => setFormData({ ...formData, city: e.target.value })} placeholder="e.g. Mumbai" className="input-light" /></div>

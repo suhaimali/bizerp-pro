@@ -1,6 +1,6 @@
-# BizERP Pro — Business ERP, GST Accounting & Fleet Management Suite
+# BizERP Pro — Business ERP, Optional GST Accounting, Fleet & Attendance Suite
 
-> A modern, pure-light, fully responsive single-client **Business ERP Web Application & Standalone PWA** for Indian SMEs, wholesalers, distributors, and service businesses — featuring GST invoicing, double-entry accounting, inventory control, vehicles & fleet document management, bank/cash reconciliation, payroll, and print-ready **A4 Portrait jsPDF** exports.
+> A modern, pure-light, fully responsive **Business ERP Web Application & Standalone PWA** for SMEs, wholesalers, distributors, and service businesses — featuring optional GST / Non-GST invoicing, role-scoped access control (RBAC), clean URL routing (`/login`, `/dashboard`, `/sales`, etc.), double-entry accounting, inventory control, A-to-Z Vehicles & Fleet management, Staff Attendance & Payroll sync, and print-ready **A4 Portrait jsPDF** exports.
 
 **Designed by [SuhaimSoft](https://suhaimsoft.com)**
 
@@ -10,7 +10,7 @@
 
 1. [Key Highlights](#key-highlights)
 2. [Tech Stack](#tech-stack)
-3. [All 19 ERP Modules & Features (A to Z)](#all-19-erp-modules--features-a-to-z)
+3. [All 20 ERP Modules & Features (A to Z)](#all-20-erp-modules--features-a-to-z)
 4. [Complete Folder & File Structure](#complete-folder--file-structure)
 5. [REST API Endpoints Reference](#rest-api-endpoints-reference)
 6. [Getting Started & Installation](#getting-started--installation)
@@ -25,8 +25,9 @@
 ## Key Highlights
 
 - **Pure Light, Modern Executive UI** — Crisp white and warm-slate pure-light interface across every screen with zero dark-mode clutter.
-- **100% Responsive Web App** — Adapts cleanly from mobile and tablet (collapsible slide-over drawer) to desktop (expandable/collapsible icon-tile sidebar rail, zero visible sidebar scrollbar).
-- **Single-Client JWT Authentication** — Direct centered Login screen with JWT access & refresh tokens, password visibility toggle, and automatic token refresh.
+- **100% Responsive Web App & Clean URLs** — Adapts smoothly across mobile, tablet, and desktop with clean History API URLs (`/login`, `/dashboard`, `/sales`, `/purchases`, `/vehicles`, `/attendance`, `/settings`, etc.) and browser Back/Forward support.
+- **Role-Based Access Control (RBAC)** — Includes 8 built-in roles (`Business Owner`, `Administrator`, `Manager`, `Accountant`, `Sales Staff`, `Inventory Officer`, `Fleet Coordinator`, `Viewer`), unlimited custom roles, live granular `Module × Action` Permission Matrix, and role-scoped Dashboard & navigation.
+- **Optional GST & Non-GST Billing** — Switch business-wide tax defaults in **Business Settings** or toggle **With GST / Without GST** 1-click on every invoice and purchase bill with automatic GST/Non-GST PDF formatting.
 - **Unified Loading Skeletons Everywhere** — Shared `<PageLoader />` shimmer skeletons and loading indicators on every module plus login spinner.
 - **Full CRUD + Filtering + Pagination on Every Table** — Multi-criteria filters, live search, sorting, Reset Filters, and row controls (`5 / 10 / 25 / 50 / All`).
 - **A4 Portrait jsPDF Engine + CSV Exports** — Every register, invoice, purchase voucher, payment receipt, salary payslip, Profit & Loss statement, and vehicle profile downloads directly as a clean **A4 Portrait PDF** (no browser print popups) or **CSV**.
@@ -49,7 +50,7 @@
 
 ---
 
-## All 19 ERP Modules & Features (A to Z)
+## All 20 ERP Modules & Features (A to Z)
 
 ### Overview
 1. **Dashboard (`Dashboard.tsx`)**
@@ -103,13 +104,15 @@
 
 ### Admin, Staff & Configuration
 16. **Staff & Payroll (`Staff.tsx`)**
-    - Dual-tab **Employee Directory** (designation, monthly salary, active/inactive status) and **Monthly Payroll / Salary Slips** (basic salary, allowances, deductions, net payable, `Paid` / `Pending` status) with 1-click **Salary Payslip A4 Portrait PDF**, CSV & PDF exports.
-17. **Team & Users (`TeamUsers.tsx`)**
-    - Portal team member directory with role assignment (`Business Owner`, `Administrator`, `Manager`, `Accountant`, `Sales Staff`, `Inventory Officer`, `Fleet Coordinator`), 1-click Active/Inactive toggle, full CRUD, filtering, CSV & A4 Portrait PDF exports.
-18. **Audit Logs (`AuditLogs.tsx`)**
-    - Complete activity & compliance trail logging `CREATE`, `UPDATE`, `DELETE`, and `LOGIN` events across every module, with payload inspection modal, manual compliance note logging, action/module filtering, CSV & A4 Portrait PDF exports.
-19. **Business Settings (`Settings.tsx`)**
-    - Configure company name, tagline, GSTIN, address, state, PIN code, phone, email, invoice prefix, currency symbol, financial year, and invoice footer terms with live invoice header preview, JSON backup export, and Reset Defaults.
+    - Dual-tab **Employee Directory** and **Monthly Payroll / Salary Slips** synced directly with worked days, LOP deductions, and approved overtime hours, with 1-click **Salary Payslip A4 Portrait PDF**, CSV & PDF exports.
+17. **Staff Attendance (`Attendance.tsx`)**
+    - Full Attendance & Workforce suite: **Live Self-Service Punch (In / Break / Out)**, **Daily Attendance Register** (with Bulk CSV/Code import), **Monthly Muster Matrix**, **Leave Management & Balances**, **Leave & Overtime Approvals**, **Shifts & Holiday Calendar**, and **Payroll Sync & Policy**.
+18. **Team & Users (`TeamUsers.tsx` + `RolesMatrixPanel.tsx`)**
+    - Portal team directory with live role assignment, Active/Inactive access state, custom role builder, cloning, and granular **Module × Action Permission Matrix** (`view`, `create`, `edit`, `delete`, `approve` / `manage`).
+19. **Audit Logs (`AuditLogs.tsx`)**
+    - Complete activity & compliance trail logging `CREATE`, `UPDATE`, `DELETE`, `LOGIN`, and `LOGOUT` events across every module, with payload inspection modal, manual compliance notes, CSV & A4 Portrait PDF exports.
+20. **Business Settings (`Settings.tsx`)**
+    - Configure company name, tagline, optional **GST Tax Billing Mode** (`With GST` / `Without GST`), optional GSTIN, address, invoice prefix, financial year, footer terms, JSON backup export, and Reset Defaults.
 
 ---
 
@@ -131,7 +134,7 @@ BizERP-Pro/
 ├── public/                           # Static public assets served at root (/)
 │   ├── favicon.svg                   # Vector browser favicon
 │   ├── manifest.json                 # Clean standalone PWA web manifest (#FFFFFF white theme)
-│   ├── service-worker.js             # Minimal normal PWA service worker (bizerp-pwa-v4)
+│   ├── service-worker.js             # Minimal normal PWA service worker (bizerp-pwa-v17)
 │   └── icons/
 │       ├── apple-touch-icon.png      # iOS home screen icon (180x180)
 │       ├── favicon-32x32.png         # Standard 32x32 PNG favicon
@@ -149,39 +152,43 @@ BizERP-Pro/
     ├── components/                   # Modular UI screens & shared components
     │   ├── AppLogo.tsx               # Reusable BizERP Pro brand icon component (sm / md / lg)
     │   ├── Login.tsx                 # Single-client pure-light JWT login screen with SuhaimSoft credit
-    │   ├── Sidebar.tsx               # Responsive collapsible icon-tile sidebar navigation (19 core modules)
-    │   ├── Navbar.tsx                # Top navigation header, sidebar toggle, live alerts bell & profile menu
-    │   ├── PageLoader.tsx            # Shared animated skeleton & spinner loader (dashboard / table / form variants)
-    │   ├── TablePagination.tsx       # Reusable usePagination hook & footer pagination controls (5/10/25/50/All)
-    │   ├── ToastContext.tsx          # Global toast notifications & confirmation dialog context provider
-    │   ├── Dashboard.tsx             # Executive KPIs, spline Monthly Sales chart, Treasury & Recent Activity
-    │   ├── Sales.tsx                 # GST Sales Invoices CRUD, multi-item builder & Invoice A4 PDF
-    │   ├── Purchases.tsx             # Supplier Purchase Bills CRUD, ITC tracking & Voucher A4 PDF
-    │   ├── Customers.tsx             # Customer directory, ledgers, filters & exports
-    │   ├── Suppliers.tsx             # Supplier directory, payables, filters & exports
-    │   ├── Products.tsx              # Product SKU inventory, categories, brands & stock alerts
-    │   ├── Services.tsx              # Services catalog, GST rates & exports
-    │   ├── Inventory.tsx             # Stock movements ledger & manual stock adjustments
-    │   ├── Vehicles.tsx              # Vehicles & Fleet register, live status switcher, expiry alerts & Document Uploader
-    │   ├── Payments.tsx              # Customer collections & supplier payouts with Receipt A4 PDF
-    │   ├── BankAccounts.tsx          # Bank, Cash & UPI accounts manager
-    │   ├── CashBook.tsx              # Cash In / Cash Out / Transfer ledger
-    │   ├── Expenses.tsx              # Operating Expenses & Other Incomes dual-tab manager
-    │   ├── GST.tsx                   # GST Output vs ITC summary & GSTR-1/3B/9 filing tracker
-    │   ├── Reports.tsx               # Profit & Loss statement, Trial Balance & General Ledger
-    │   ├── Staff.tsx                 # Employee roster & monthly Payroll / Salary Payslip A4 PDF
-    │   ├── TeamUsers.tsx             # Portal team members & role access management
-    │   ├── AuditLogs.tsx             # System activity & compliance audit trail
-    │   └── Settings.tsx              # Business profile, GSTIN, invoice settings & JSON backup
-    │
-    ├── services/                     # API client & offline data persistence
-    │   ├── api.ts                    # Authenticated fetch wrapper, auto JWT refresh & seamless Dummy DB fallback
-    │   └── dummyDb.ts                # Persistent localStorage enterprise dummy database mirroring all API endpoints
-    │
-    └── utils/                        # Formatting & export engines
-        ├── format.ts                 # INR currency formatting (formatINR) & Indian date formatting (formatDate)
-        ├── exportCsv.ts              # RFC-4180 safe CSV generator & browser downloader
-        └── exportPdf.ts              # A4 Portrait jsPDF engine (tables, invoices, vouchers, receipts, payslips, P&L, vehicles)
+│   │   ├── Sidebar.tsx               # Role-filtered collapsible icon-tile sidebar navigation (20 ERP modules)
+│   │   ├── Navbar.tsx                # Top navigation header, sidebar toggle, live alerts bell & profile menu
+│   │   ├── PageLoader.tsx            # Shared animated skeleton & spinner loader (dashboard / table / form variants)
+│   │   ├── TablePagination.tsx       # Reusable usePagination hook & footer pagination controls (5/10/25/50/All)
+│   │   ├── ToastContext.tsx          # Global toast notifications & confirmation dialog context provider
+│   │   ├── Dashboard.tsx             # Role-scoped KPIs, spline Monthly Sales chart, Attendance & Fleet strips, Treasury Breakdown
+│   │   ├── Sales.tsx                 # Optional GST/Non-GST Sales Invoices CRUD, multi-item builder & Invoice A4 PDF
+│   │   ├── Purchases.tsx             # Optional GST/Non-GST Purchase Bills CRUD, ITC tracking & Voucher A4 PDF
+│   │   ├── Customers.tsx             # Customer directory, ledgers, filters & exports
+│   │   ├── Suppliers.tsx             # Supplier directory, payables, filters & exports
+│   │   ├── Products.tsx              # Product SKU inventory, categories, brands & stock alerts
+│   │   ├── Services.tsx              # Services catalog, optional GST rates & exports
+│   │   ├── Inventory.tsx             # Stock movements ledger & manual stock adjustments
+│   │   ├── Vehicles.tsx              # Vehicles & Fleet suite (Overview, Vehicles & Docs, Service, Trips, Fuel tabs)
+│   │   ├── Payments.tsx              # Customer collections & supplier payouts with Receipt A4 PDF
+│   │   ├── BankAccounts.tsx          # Bank, Cash & UPI accounts manager
+│   │   ├── CashBook.tsx              # Cash In / Cash Out / Transfer ledger
+│   │   ├── Expenses.tsx              # Operating Expenses & Other Incomes dual-tab manager
+│   │   ├── GST.tsx                   # GST Output vs ITC summary & GSTR-1/3B/9 filing tracker
+│   │   ├── Reports.tsx               # Profit & Loss statement, Trial Balance & General Ledger
+│   │   ├── Staff.tsx                 # Employee roster & monthly Payroll / Salary Payslip A4 PDF
+│   │   ├── Attendance.tsx            # Complete Staff Attendance portal (Punch, Muster, Leaves, Approvals, Shifts, Payroll Sync)
+│   │   ├── TeamUsers.tsx             # Portal team members, role assignment & permission overrides
+│   │   ├── RolesMatrixPanel.tsx      # Custom role builder & live Module × Action permission matrix
+│   │   ├── AuditLogs.tsx             # System activity & compliance audit trail
+│   │   └── Settings.tsx              # Business profile, Optional GST mode toggle, invoice settings & JSON backup
+│   │
+│   ├── services/                     # API client & offline data persistence
+│   │   ├── api.ts                    # Authenticated fetch wrapper, auto JWT refresh & seamless Dummy DB fallback
+│   │   └── dummyDb.ts                # Persistent localStorage enterprise dummy database mirroring all API endpoints
+│   │
+│   └── utils/                        # Role security, attendance helpers & export engines
+│       ├── rbac.ts                   # Permission matrix catalog, 8 seeded roles & access/landing guards
+│       ├── attendanceCalc.ts         # Attendance hours, overtime, shift & monthly summary calculations
+│       ├── format.ts                 # INR currency formatting (formatINR) & Indian date formatting (formatDate)
+│       ├── exportCsv.ts              # RFC-4180 safe CSV generator & browser downloader
+│       └── exportPdf.ts              # A4 Portrait jsPDF engine (tables, GST/Non-GST invoices, vouchers, receipts, payslips, P&L, fleet)
 ```
 
 ---
@@ -200,15 +207,16 @@ All protected routes require `Authorization: Bearer <accessToken>`.
 | **Services** | `GET /api/services`, `POST /api/services`, `PUT /api/services/:id`, `DELETE /api/services/:id` |
 | **Sales & Invoices** | `GET /api/sales`, `POST /api/sales`, `PUT /api/sales/:id`, `DELETE /api/sales/:id` |
 | **Purchases** | `GET /api/purchases`, `POST /api/purchases`, `PUT /api/purchases/:id`, `DELETE /api/purchases/:id` |
-| **Vehicles & Fleet** | `GET /api/vehicles`, `GET /api/vehicles/:id`, `POST /api/vehicles`, `PUT /api/vehicles/:id`, `PATCH /api/vehicles/:id/status`, `DELETE /api/vehicles/:id` |
+| **Vehicles & Fleet** | `GET/POST/PUT/PATCH/DELETE /api/vehicles`, `/api/vehicle-services`, `/api/vehicle-trips`, `/api/vehicle-fuel` |
 | **Payments** | `GET /api/payments`, `POST /api/payments`, `PUT /api/payments/:id`, `DELETE /api/payments/:id` |
 | **Bank & Cash Book** | `GET/POST/PUT/DELETE /api/accounts`, `GET/POST/PUT/DELETE /api/cash-transactions` |
-| **Expenses & Incomes** | `GET/POST/PUT/DELETE /api/expenses`, `GET/POST/PUT/DELETE /api/incomes` |
+| **Expenses & Incomes** | `GET/POST/PUT/DELETE /api/expenses`, `GET/POST/PUT/DELETE /api/incomes`, `PATCH /api/expenses/:id`, `PATCH /api/incomes/:id` |
 | **Inventory Movements** | `GET /api/stock-movements`, `POST /api/stock-movements`, `PUT /api/stock-movements/:id`, `DELETE /api/stock-movements/:id` |
 | **GST Filings** | `GET /api/gst-filings`, `POST /api/gst-filings`, `PUT /api/gst-filings/:id`, `DELETE /api/gst-filings/:id` |
 | **General Ledger** | `GET /api/general-ledger`, `POST /api/general-ledger`, `PUT /api/general-ledger/:id`, `DELETE /api/general-ledger/:id` |
 | **Staff & Payroll** | `GET/POST/PUT/DELETE /api/employees`, `GET/POST/PUT/DELETE /api/salaries` |
-| **Team & Users** | `GET /api/users`, `POST /api/users`, `PUT /api/users/:id`, `DELETE /api/users/:id` |
+| **Staff Attendance** | `/api/attendance`, `/api/attendance/punch`, `/api/attendance/bulk`, `/api/shifts`, `/api/leaves`, `/api/regularizations`, `/api/holidays`, `/api/attendance-policy`, `POST /api/salaries/sync-attendance` |
+| **Team, Roles & Users** | `GET/POST/PUT/DELETE /api/users`, `GET /api/roles/catalog`, `GET/POST/PUT/DELETE /api/roles`, `POST /api/roles/reset` |
 | **Audit Logs** | `GET /api/audit-logs`, `POST /api/audit-logs`, `DELETE /api/audit-logs/:id`, `DELETE /api/audit-logs` |
 | **Settings & Seed** | `GET /api/settings`, `PUT /api/settings/:id`, `POST /api/settings/reset`, `POST /api/seed` |
 
@@ -274,10 +282,14 @@ npm run build
 
 ## Default Login Credentials
 
-The single-client portal comes pre-seeded with the business owner account:
+Open **`http://localhost:3000/login`** — pre-seeded demo role accounts:
 
-- **Email:** `admin@bizerppro.in`
-- **Password:** `admin123`
+- **Business Owner:** `admin@bizerppro.in` / `admin123`
+- **Manager:** `arjun@bizerppro.in` / `user123`
+- **Accountant:** `priya@bizerppro.in` / `user123`
+- **Sales Staff:** `sneha@bizerppro.in` / `user123`
+- **Inventory Officer:** `vikram@bizerppro.in` / `user123`
+- **Fleet Coordinator:** `suresh@bizerppro.in` / `user123`
 
 > **Production Note:** Update the default password and set strong `JWT_SECRET`, `JWT_REFRESH_SECRET`, and `MONGODB_URI` values in `.env` before deploying to production.
 

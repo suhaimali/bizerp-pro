@@ -7,10 +7,15 @@ import PageLoader from './PageLoader';
 import { exportToCsv } from '../utils/exportCsv';
 import { exportTablePdf } from '../utils/exportPdf';
 import { formatDate } from '../utils/format';
+import { getModuleAccess, getStoredUser } from '../utils/rbac';
 import TablePagination, { usePagination } from './TablePagination';
 
 export default function Inventory() {
   const { notify, confirmAction } = useUI();
+  const invAccess = getModuleAccess(getStoredUser(), 'inventory');
+  const canCreate = invAccess.canCreate;
+  const canEdit = invAccess.canEdit;
+  const canDelete = invAccess.canDelete;
   const [movements, setMovements] = useState<StockMovement[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
@@ -127,12 +132,14 @@ export default function Inventory() {
               <strong>Low Stock ({lowStockItems.length}):</strong> {lowStockItems.map((p) => `${p.name} (${p.currentStock})`).join(' • ')}
             </span>
           </div>
-          <button
-            onClick={() => { setEditing(null); setProductId(lowStockItems[0]._id); setType('Adjustment'); setDirection('in'); setAbsQty(10); setNotes('Quick restock'); setShowModal(true); }}
-            className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold shrink-0 self-start sm:self-center"
-          >
-            Quick Restock
-          </button>
+          {canCreate && (
+            <button
+              onClick={() => { setEditing(null); setProductId(lowStockItems[0]._id); setType('Adjustment'); setDirection('in'); setAbsQty(10); setNotes('Quick restock'); setShowModal(true); }}
+              className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold shrink-0 self-start sm:self-center"
+            >
+              Quick Restock
+            </button>
+          )}
         </div>
       )}
 
@@ -171,7 +178,9 @@ export default function Inventory() {
           <div className="flex items-center gap-2 shrink-0">
             <button onClick={handleExport} className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold flex items-center gap-1.5"><Download className="w-3.5 h-3.5" /> CSV</button>
             <button onClick={handleExportPdf} className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold flex items-center gap-1.5"><FileDown className="w-3.5 h-3.5 text-amber-600" /> PDF</button>
-            <button onClick={openCreate} className="px-3.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold shadow-xs flex items-center gap-1.5"><Plus className="w-3.5 h-3.5" /> Adjust Stock</button>
+            {canCreate && (
+              <button onClick={openCreate} className="px-3.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold shadow-xs flex items-center gap-1.5"><Plus className="w-3.5 h-3.5" /> Adjust Stock</button>
+            )}
           </div>
         </div>
 
@@ -185,7 +194,7 @@ export default function Inventory() {
                 <th className="py-2.5 px-3 font-bold">Reference</th>
                 <th className="py-2.5 px-3 font-bold">Notes</th>
                 <th className="py-2.5 px-3 font-bold text-right">Qty Change</th>
-                <th className="py-2.5 px-4 font-bold text-right">Actions</th>
+                {(canEdit || canDelete) && <th className="py-2.5 px-4 font-bold text-right">Actions</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -201,12 +210,14 @@ export default function Inventory() {
                   <td className="py-2.5 px-3 font-mono text-slate-600">{m.referenceNumber || '—'}</td>
                   <td className="py-2.5 px-3 text-slate-500 max-w-xs truncate">{m.notes || '—'}</td>
                   <td className={`py-2.5 px-3 text-right font-extrabold ${m.quantity > 0 ? 'text-emerald-600' : 'text-rose-600'}`}>{m.quantity > 0 ? `+${m.quantity}` : m.quantity}</td>
-                  <td className="py-2.5 px-4 text-right">
-                    <div className="inline-flex items-center gap-0.5">
-                      <button onClick={() => openEdit(m)} className="p-1.5 text-sky-600 hover:bg-sky-50 rounded-lg"><Edit2 className="w-3.5 h-3.5" /></button>
-                      <button onClick={() => handleDelete(m)} className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg"><Trash2 className="w-3.5 h-3.5" /></button>
-                    </div>
-                  </td>
+                  {(canEdit || canDelete) && (
+                    <td className="py-2.5 px-4 text-right">
+                      <div className="inline-flex items-center gap-0.5">
+                        {canEdit && <button onClick={() => openEdit(m)} className="p-1.5 text-sky-600 hover:bg-sky-50 rounded-lg"><Edit2 className="w-3.5 h-3.5" /></button>}
+                        {canDelete && <button onClick={() => handleDelete(m)} className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg"><Trash2 className="w-3.5 h-3.5" /></button>}
+                      </div>
+                    </td>
+                  )}
                 </tr>
               )) : (
                 <tr><td colSpan={7} className="py-8 text-center text-slate-500">No matching stock movements found.</td></tr>
@@ -235,13 +246,13 @@ export default function Inventory() {
               {!editing && (
                 <div><label className="block text-xs font-bold text-slate-600 mb-1">Product *</label><select required value={productId} onChange={(e) => setProductId(e.target.value)} className="input-light"><option value="">-- Select Product --</option>{products.map((p) => <option key={p._id} value={p._id}>{p.name} (Stock: {p.currentStock})</option>)}</select></div>
               )}
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div><label className="block text-xs font-bold text-slate-600 mb-1">Type</label><select value={type} onChange={(e) => setType(e.target.value as any)} className="input-light"><option value="Adjustment">Adjustment</option><option value="Opening">Opening</option><option value="SalesReturn">Sales Return</option><option value="PurchaseReturn">Purchase Return</option></select></div>
                 <div><label className="block text-xs font-bold text-slate-600 mb-1">Direction</label><select value={direction} onChange={(e) => setDirection(e.target.value as any)} className="input-light"><option value="in">Stock In (+)</option><option value="out">Stock Out (-)</option></select></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Qty *</label><input type="number" min={1} required value={absQty} onChange={(e) => setAbsQty(Number(e.target.value))} className="input-light" /></div>
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">Qty *</label><input type="number" min={1} required value={absQty} onChange={(e) => setAbsQty(Number(e.target.value))} placeholder="e.g. 5" className="input-light" /></div>
               </div>
-              <div><label className="block text-xs font-bold text-slate-600 mb-1">Reference #</label><input type="text" value={referenceNumber} onChange={(e) => setReferenceNumber(e.target.value)} className="input-light font-mono" /></div>
-              <div><label className="block text-xs font-bold text-slate-600 mb-1">Notes</label><textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} className="input-light" /></div>
+              <div><label className="block text-xs font-bold text-slate-600 mb-1">Reference #</label><input type="text" value={referenceNumber} onChange={(e) => setReferenceNumber(e.target.value)} placeholder="e.g. ADJ-2026-014" className="input-light font-mono" /></div>
+              <div><label className="block text-xs font-bold text-slate-600 mb-1">Notes</label><textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Physical warehouse stock audit correction" className="input-light" /></div>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg text-xs font-bold">Cancel</button>
                 <button type="submit" className="px-5 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold">{editing ? 'Update' : 'Apply Stock'}</button>

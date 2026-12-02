@@ -209,7 +209,7 @@ export default function Suppliers() {
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div><label className="block text-xs font-bold text-slate-600 mb-1">Email</label><input type="email" value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} placeholder="e.g. sales@supplier.in" className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">GSTIN</label><input type="text" value={formData.gstin} onChange={(e) => setFormData({ ...formData, gstin: e.target.value.toUpperCase() })} placeholder="e.g. 27BBBBB1111B1Z2" className="input-light font-mono uppercase" /></div>
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">GSTIN <span className="text-slate-400 font-medium">(Optional)</span></label><input type="text" value={formData.gstin} onChange={(e) => setFormData({ ...formData, gstin: e.target.value.toUpperCase() })} placeholder="Optional — leave blank for Non-GST" className="input-light font-mono uppercase" /></div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div><label className="block text-xs font-bold text-slate-600 mb-1">State</label><input type="text" value={formData.state} onChange={(e) => setFormData({ ...formData, state: e.target.value })} placeholder="e.g. Maharashtra" className="input-light" /></div>

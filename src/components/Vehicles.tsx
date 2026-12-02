@@ -5,10 +5,18 @@ import {
   Vehicle,
   VehicleDocCategory,
   VehicleDocument,
+  VehicleFuelRecord,
+  VehicleServiceRecord,
   VehicleStatus,
+  VehicleTripRecord,
   VehicleType
 } from '../types';
-import { formatDate } from '../utils/format';
+import { formatDate, formatINR } from '../utils/format';
+import { getModuleAccess, getStoredUser } from '../utils/rbac';
+import VehicleOverviewTab, { FleetTab } from './vehicles/VehicleOverviewTab';
+import VehicleServicesTab from './vehicles/VehicleServicesTab';
+import VehicleTripsTab from './vehicles/VehicleTripsTab';
+import VehicleFuelTab from './vehicles/VehicleFuelTab';
 import { exportToCsv } from '../utils/exportCsv';
 import { exportTablePdf, exportVehiclePdf } from '../utils/exportPdf';
 import { useUI } from './ToastContext';
@@ -38,7 +46,11 @@ import {
   ShieldCheck,
   Calendar,
   Paperclip,
-  ExternalLink
+  ExternalLink,
+  LayoutDashboard,
+  Wrench,
+  Route,
+  Fuel
 } from 'lucide-react';
 
 const VEHICLE_STATUSES: VehicleStatus[] = [
@@ -224,9 +236,22 @@ function emptyVehicleForm(): Partial<Vehicle> {
 
 export default function Vehicles() {
   const { notify, confirmAction } = useUI();
+  const [fleetTab, setFleetTab] = useState<FleetTab>('overview');
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [services, setServices] = useState<VehicleServiceRecord[]>([]);
+  const [trips, setTrips] = useState<VehicleTripRecord[]>([]);
+  const [fuelLogs, setFuelLogs] = useState<VehicleFuelRecord[]>([]);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [loading, setLoading] = useState(true);
+
+  const [preselectServiceVeh, setPreselectServiceVeh] = useState<string | null>(null);
+  const [preselectTripVeh, setPreselectTripVeh] = useState<string | null>(null);
+  const [preselectFuelVeh, setPreselectFuelVeh] = useState<string | null>(null);
+
+  const fleetAccess = getModuleAccess(getStoredUser(), 'vehicles');
+  const canCreate = fleetAccess.canCreate;
+  const canEdit = fleetAccess.canEdit;
+  const canDelete = fleetAccess.canDelete;
 
   // Filters
   const [search, setSearch] = useState('');
@@ -257,21 +282,30 @@ export default function Vehicles() {
   const formDocInputRef = useRef<HTMLInputElement>(null);
   const quickDocInputRef = useRef<HTMLInputElement>(null);
 
-  const loadData = async () => {
-    setLoading(true);
+  const loadData = async (showSpinner = true) => {
+    if (showSpinner) setLoading(true);
     try {
-      const [vList, s] = await Promise.all([api.getVehicles(), api.getSettings().catch(() => null)]);
+      const [vList, srvList, trpList, fuelList, s] = await Promise.all([
+        api.getVehicles(),
+        api.getVehicleServices().catch(() => [] as VehicleServiceRecord[]),
+        api.getVehicleTrips().catch(() => [] as VehicleTripRecord[]),
+        api.getVehicleFuel().catch(() => [] as VehicleFuelRecord[]),
+        api.getSettings().catch(() => null)
+      ]);
       setVehicles(vList);
+      setServices(srvList);
+      setTrips(trpList);
+      setFuelLogs(fuelList);
       if (s) setSettings(s);
     } catch (err: any) {
-      notify(err.message || 'Failed to load vehicles', 'error');
+      notify(err.message || 'Failed to load fleet data', 'error');
     } finally {
-      setLoading(false);
+      if (showSpinner) setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadData();
+    loadData(true);
   }, []);
 
   const filtered = useMemo(() => {
@@ -338,8 +372,22 @@ export default function Vehicles() {
     const idleOrInactive = vehicles.filter((v) => v.status === 'Idle' || v.status === 'Inactive').length;
     const totalDocs = vehicles.reduce((sum, v) => sum + (v.documents?.length || 0), 0);
     const alertVehicles = vehicles.filter((v) => getVehicleCompliance(v).overall !== 'Valid').length;
-    return { total, active, onTrip, maintenance, idleOrInactive, totalDocs, alertVehicles };
-  }, [vehicles]);
+    const totalServiceSpend = services.filter((s) => s.status !== 'Scheduled').reduce((s, x) => s + Number(x.cost || 0), 0);
+    const totalFuelSpend = fuelLogs.reduce((s, x) => s + Number(x.totalCost || 0), 0);
+    const openTrips = trips.filter((t) => t.status === 'In Transit' || t.status === 'Scheduled').length;
+    return {
+      total,
+      active,
+      onTrip,
+      maintenance,
+      idleOrInactive,
+      totalDocs,
+      alertVehicles,
+      totalServiceSpend,
+      totalFuelSpend,
+      openTrips
+    };
+  }, [vehicles, services, trips, fuelLogs]);
 
   const openCreateModal = () => {
     setEditingId(null);
@@ -648,25 +696,24 @@ export default function Vehicles() {
         <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
           <div className="flex items-start justify-between">
             <div>
-              <span className="text-[11px] font-semibold text-slate-500">Maintenance / Idle</span>
+              <span className="text-[11px] font-semibold text-slate-500">Maintenance &amp; Fuel Cost</span>
               <p className="text-2xl font-extrabold text-slate-900 mt-1 tabular-nums">
-                {kpis.maintenance + kpis.idleOrInactive}
+                {formatINR(kpis.totalServiceSpend + kpis.totalFuelSpend)}
               </p>
             </div>
             <span className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-              <Clock className="w-4 h-4" />
+              <Wrench className="w-4 h-4" />
             </span>
           </div>
           <p className="text-[11px] text-slate-500 mt-2.5 pt-2 border-t border-slate-100">
-            <strong className="text-amber-700">{kpis.maintenance}</strong> in service ·{' '}
-            <strong className="text-slate-700">{kpis.idleOrInactive}</strong> idle / inactive
+            Service {formatINR(kpis.totalServiceSpend)} · Fuel {formatINR(kpis.totalFuelSpend)}
           </p>
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
           <div className="flex items-start justify-between">
             <div>
-              <span className="text-[11px] font-semibold text-slate-500">Compliance Alerts</span>
+              <span className="text-[11px] font-semibold text-slate-500">Compliance &amp; Due Alerts</span>
               <p className={`text-2xl font-extrabold mt-1 tabular-nums ${kpis.alertVehicles > 0 ? 'text-rose-600' : 'text-emerald-700'}`}>
                 {kpis.alertVehicles}
               </p>
@@ -676,11 +723,120 @@ export default function Vehicles() {
             </span>
           </div>
           <p className="text-[11px] text-slate-500 mt-2.5 pt-2 border-t border-slate-100">
-            Insurance, PUC, Permit or Fitness due / expired
+            <strong className="text-amber-700">{kpis.maintenance}</strong> in service ·{' '}
+            <strong className="text-indigo-600">{kpis.openTrips}</strong> active trips
           </p>
         </div>
       </div>
 
+      {/* Modular Fleet Navigation Tabs */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {[
+            { id: 'overview' as FleetTab, label: 'Fleet Overview', icon: LayoutDashboard },
+            { id: 'vehicles' as FleetTab, label: `Vehicles & Docs (${vehicles.length})`, icon: Truck },
+            { id: 'services' as FleetTab, label: `Service & Repairs (${services.length})`, icon: Wrench },
+            { id: 'trips' as FleetTab, label: `Trips & Dispatch (${trips.length})`, icon: Route },
+            { id: 'fuel' as FleetTab, label: `Fuel & Mileage (${fuelLogs.length})`, icon: Fuel }
+          ].map((t) => {
+            const Icon = t.icon;
+            const active = fleetTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setFleetTab(t.id)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${
+                  active
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+        {canCreate && fleetTab !== 'vehicles' && (
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-xs font-bold flex items-center gap-1 transition"
+          >
+            <Plus className="w-3.5 h-3.5" /> Register Vehicle
+          </button>
+        )}
+      </div>
+
+      {fleetTab === 'overview' && (
+        <VehicleOverviewTab
+          vehicles={vehicles}
+          services={services}
+          trips={trips}
+          fuelLogs={fuelLogs}
+          canCreate={canCreate}
+          onNavigateTab={setFleetTab}
+          onQuickLogService={(vehicleId) => {
+            setPreselectServiceVeh(vehicleId);
+            setFleetTab('services');
+          }}
+          onQuickDispatchTrip={(vehicleId) => {
+            setPreselectTripVeh(vehicleId);
+            setFleetTab('trips');
+          }}
+          onQuickAddFuel={(vehicleId) => {
+            setPreselectFuelVeh(vehicleId);
+            setFleetTab('fuel');
+          }}
+          onOpenVehicleDetails={(v) => setViewVehicle(v)}
+        />
+      )}
+
+      {fleetTab === 'services' && (
+        <VehicleServicesTab
+          vehicles={vehicles}
+          services={services}
+          settings={settings}
+          preselectVehicleId={preselectServiceVeh}
+          onClearPreselect={() => setPreselectServiceVeh(null)}
+          canCreate={canCreate}
+          canEdit={canEdit}
+          canDelete={canDelete}
+          onReload={() => loadData(false)}
+        />
+      )}
+
+      {fleetTab === 'trips' && (
+        <VehicleTripsTab
+          vehicles={vehicles}
+          trips={trips}
+          settings={settings}
+          preselectVehicleId={preselectTripVeh}
+          onClearPreselect={() => setPreselectTripVeh(null)}
+          canCreate={canCreate}
+          canEdit={canEdit}
+          canDelete={canDelete}
+          onReload={() => loadData(false)}
+        />
+      )}
+
+      {fleetTab === 'fuel' && (
+        <VehicleFuelTab
+          vehicles={vehicles}
+          fuelLogs={fuelLogs}
+          settings={settings}
+          preselectVehicleId={preselectFuelVeh}
+          onClearPreselect={() => setPreselectFuelVeh(null)}
+          canCreate={canCreate}
+          canEdit={canEdit}
+          canDelete={canDelete}
+          onReload={() => loadData(false)}
+        />
+      )}
+
+      {fleetTab === 'vehicles' && (
+        <>
       {/* Filter Toolbar & Actions */}
       <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -708,12 +864,14 @@ export default function Vehicles() {
             >
               <FileDown className="w-3.5 h-3.5 text-slate-500" /> PDF
             </button>
-            <button
-              onClick={openCreateModal}
-              className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-xs transition"
-            >
-              <Plus className="w-3.5 h-3.5" /> Add Vehicle
-            </button>
+            {canCreate && (
+              <button
+                onClick={openCreateModal}
+                className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-xs transition"
+              >
+                <Plus className="w-3.5 h-3.5" /> Add Vehicle
+              </button>
+            )}
           </div>
         </div>
 
@@ -914,10 +1072,11 @@ export default function Vehicles() {
 
                         <td className="py-3 px-3.5">
                           <select
+                            disabled={!canEdit}
                             value={v.status}
                             onChange={(e) => handleQuickStatusChange(v, e.target.value as VehicleStatus)}
                             aria-label={`Change status for ${v.registrationNumber}`}
-                            className={`px-2 py-1 rounded-lg text-[11px] font-bold border cursor-pointer focus:outline-none transition ${STATUS_STYLE[v.status]}`}
+                            className={`px-2 py-1 rounded-lg text-[11px] font-bold border focus:outline-none transition disabled:cursor-default ${STATUS_STYLE[v.status]}`}
                           >
                             {VEHICLE_STATUSES.map((st) => (
                               <option key={st} value={st} className="bg-white text-slate-800">
@@ -936,20 +1095,24 @@ export default function Vehicles() {
                             >
                               <Eye className="w-3.5 h-3.5" />
                             </button>
-                            <button
-                              onClick={() => openEditModal(v, 'uploads')}
-                              className="p-1.5 text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition"
-                              title="Upload photo / documents"
-                            >
-                              <Upload className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={() => openEditModal(v, 'basic')}
-                              className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition"
-                              title="Edit vehicle"
-                            >
-                              <Edit2 className="w-3.5 h-3.5" />
-                            </button>
+                            {canEdit && (
+                              <>
+                                <button
+                                  onClick={() => openEditModal(v, 'uploads')}
+                                  className="p-1.5 text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition"
+                                  title="Upload photo / documents"
+                                >
+                                  <Upload className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  onClick={() => openEditModal(v, 'basic')}
+                                  className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition"
+                                  title="Edit vehicle"
+                                >
+                                  <Edit2 className="w-3.5 h-3.5" />
+                                </button>
+                              </>
+                            )}
                             <button
                               onClick={() => exportVehiclePdf(v, settings)}
                               className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition"
@@ -957,13 +1120,15 @@ export default function Vehicles() {
                             >
                               <FileDown className="w-3.5 h-3.5" />
                             </button>
-                            <button
-                              onClick={() => handleDeleteVehicle(v)}
-                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
-                              title="Delete vehicle"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            {canDelete && (
+                              <button
+                                onClick={() => handleDeleteVehicle(v)}
+                                className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
+                                title="Delete vehicle"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -984,6 +1149,8 @@ export default function Vehicles() {
           </>
         )}
       </div>
+        </>
+      )}
 
       {/* ============================================================
           ADD / EDIT VEHICLE MODAL (3 Easy Tabs: Basic, Compliance, Uploads)
@@ -1161,6 +1328,7 @@ export default function Vehicles() {
                       min={0}
                       value={form.odometerKm ?? 0}
                       onChange={(e) => setForm({ ...form, odometerKm: Number(e.target.value) })}
+                      placeholder="e.g. 42500"
                       className="input-light"
                     />
                   </div>
@@ -1687,6 +1855,7 @@ export default function Vehicles() {
                 </div>
 
                 {/* Quick Upload Bar */}
+                {canEdit && (
                 <div className="p-3.5 bg-white border-b border-slate-100 grid grid-cols-1 sm:grid-cols-4 gap-2 items-end">
                   <div>
                     <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Category</label>
@@ -1739,6 +1908,7 @@ export default function Vehicles() {
                     </button>
                   </div>
                 </div>
+                )}
 
                 {/* Document List */}
                 {(viewVehicle.documents || []).length === 0 ? (
@@ -1777,14 +1947,16 @@ export default function Vehicles() {
                           >
                             <Download className="w-3.5 h-3.5" />
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteDocFromView(doc.id)}
-                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg"
-                            title="Delete"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteDocFromView(doc.id)}
+                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg"
+                              title="Delete"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </div>
                       </div>
                     ))}

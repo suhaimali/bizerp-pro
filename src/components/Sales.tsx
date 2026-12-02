@@ -41,6 +41,7 @@ export default function Sales() {
 
   const [customerId, setCustomerId] = useState('');
   const [items, setItems] = useState<DraftItem[]>([]);
+  const [applyGst, setApplyGst] = useState(true);
   const [amountPaid, setAmountPaid] = useState<string>('');
   const [paymentMethod, setPaymentMethod] = useState('Cash');
   const [notes, setNotes] = useState('');
@@ -65,6 +66,7 @@ export default function Sales() {
     setEditingSale(null);
     setCustomerId('');
     setItems([]);
+    setApplyGst(settings?.gstEnabled !== false);
     setAmountPaid('');
     setPaymentMethod('Cash');
     setNotes('');
@@ -75,6 +77,10 @@ export default function Sales() {
   const openEdit = (sale: Sale) => {
     setEditingSale(sale);
     setCustomerId(sale.customerId);
+    setApplyGst(
+      sale.gstEnabled ??
+        (sale.totalTax > 0 || (sale.cgstTotal || 0) > 0 || (sale.sgstTotal || 0) > 0 || (sale.igstTotal || 0) > 0)
+    );
     setItems(sale.items.map((it) => ({
       itemType: it.itemType, id: it.productId || it.serviceId || '', name: it.itemName,
       hsnCode: it.hsnCode || '', quantity: it.quantity, unit: it.unit || 'Pcs',
@@ -102,7 +108,9 @@ export default function Sales() {
 
   const subtotal = items.reduce((sum, item) => sum + Math.max(0, item.quantity * item.price - item.discount), 0);
   const totalDiscount = items.reduce((sum, item) => sum + (item.discount || 0), 0);
-  const totalTax = items.reduce((sum, item) => sum + (Math.max(0, item.quantity * item.price - item.discount) * item.gstRate) / 100, 0);
+  const totalTax = applyGst
+    ? items.reduce((sum, item) => sum + (Math.max(0, item.quantity * item.price - item.discount) * item.gstRate) / 100, 0)
+    : 0;
   const grandTotal = Number((subtotal + totalTax).toFixed(2));
 
   const handleSaveSale = async (e: React.FormEvent) => {
@@ -112,12 +120,13 @@ export default function Sales() {
 
     const formattedItems = items.map((item) => {
       const taxable = Math.max(0, item.quantity * item.price - item.discount);
-      const tax = (taxable * item.gstRate) / 100;
+      const effectiveGstRate = applyGst ? item.gstRate : 0;
+      const tax = (taxable * effectiveGstRate) / 100;
       return {
         productId: item.itemType === 'Product' && item.id ? item.id : undefined,
         serviceId: item.itemType === 'Service' && item.id ? item.id : undefined,
         itemType: item.itemType, itemName: item.name, hsnCode: item.hsnCode,
-        quantity: Math.max(1, item.quantity), unit: item.unit, price: item.price, discount: item.discount, gstRate: item.gstRate,
+        quantity: Math.max(1, item.quantity), unit: item.unit, price: item.price, discount: item.discount, gstRate: effectiveGstRate,
         taxableAmount: Number(taxable.toFixed(2)), cgst: Number((tax / 2).toFixed(2)), sgst: Number((tax / 2).toFixed(2)), igst: 0,
         totalAmount: Number((taxable + tax).toFixed(2))
       };
@@ -127,7 +136,7 @@ export default function Sales() {
     const payload = {
       customerId, items: formattedItems, subtotal: Number(subtotal.toFixed(2)), totalDiscount: Number(totalDiscount.toFixed(2)),
       totalTax: Number(totalTax.toFixed(2)), cgstTotal: Number((totalTax / 2).toFixed(2)), sgstTotal: Number((totalTax / 2).toFixed(2)),
-      igstTotal: 0, grandTotal, amountPaid: parsedPaid, paymentMethod, notes
+      igstTotal: 0, gstEnabled: applyGst, grandTotal, amountPaid: parsedPaid, paymentMethod, notes
     };
 
     try {
@@ -327,10 +336,19 @@ export default function Sales() {
               {loading ? (
                 <tr><td colSpan={7} className="py-8 text-center text-slate-500">Loading invoices...</td></tr>
               ) : pagination.paginatedItems.length > 0 ? (
-                pagination.paginatedItems.map((s) => (
+                pagination.paginatedItems.map((s) => {
+                  const isGst = s.gstEnabled ?? s.totalTax > 0;
+                  return (
                   <tr key={s._id} className="hover:bg-slate-50/80 transition">
                     <td className="py-2.5 px-4">
-                      <span className="font-bold text-indigo-600 block">{s.invoiceNumber}</span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-bold text-indigo-600">{s.invoiceNumber}</span>
+                        {!isGst && (
+                          <span className="px-1.5 py-0.2 rounded bg-slate-100 text-slate-500 text-[9.5px] font-bold">
+                            Non-GST
+                          </span>
+                        )}
+                      </div>
                       <span className="text-[10px] text-slate-400">{formatDate(s.invoiceDate)} • {s.paymentMethod}</span>
                     </td>
                     <td className="py-2.5 px-3 font-semibold text-slate-800">{s.customerName}</td>
@@ -356,7 +374,8 @@ export default function Sales() {
                       </div>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               ) : (
                 <tr><td colSpan={7} className="py-8 text-center text-slate-500">No matching sales invoices found.</td></tr>
               )}
@@ -379,12 +398,54 @@ export default function Sales() {
           <div className="bg-white rounded-2xl max-w-4xl w-full border border-slate-200 shadow-2xl my-auto max-h-[92dvh] flex flex-col overflow-hidden">
             <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
               <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
-                {editingSale ? `Edit Invoice ${editingSale.invoiceNumber}` : 'Create GST Sales Invoice'}
+                {editingSale
+                  ? `Edit ${applyGst ? 'Tax Invoice' : 'Non-GST Bill'} ${editingSale.invoiceNumber}`
+                  : applyGst
+                  ? 'Create GST Sales Invoice'
+                  : 'Create Non-GST Sales Bill'}
               </h3>
               <button onClick={() => setShowModal(false)} className="p-1 text-slate-400 hover:text-slate-700"><X className="w-4 h-4" /></button>
             </div>
 
             <form onSubmit={handleSaveSale} className="p-5 space-y-4 overflow-y-auto">
+              {/* Quick Optional GST Switch */}
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-wrap items-center justify-between gap-2.5">
+                <div>
+                  <span className="text-xs font-extrabold text-slate-800 block">
+                    GST Tax Option <span className="font-semibold text-slate-400">(Optional)</span>
+                  </span>
+                  <span className="text-[11px] text-slate-500">
+                    {applyGst
+                      ? 'Calculating item GST (CGST + SGST) on this invoice'
+                      : 'Simple Non-GST bill — zero GST tax applied'}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setApplyGst(true)}
+                    className={`px-3 py-1 rounded-lg text-xs font-bold border transition ${
+                      applyGst
+                        ? 'bg-indigo-600 text-white border-indigo-600'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    With GST
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setApplyGst(false)}
+                    className={`px-3 py-1 rounded-lg text-xs font-bold border transition ${
+                      !applyGst
+                        ? 'bg-slate-800 text-white border-slate-800'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    Without GST
+                  </button>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">Customer *</label>
@@ -425,7 +486,7 @@ export default function Sales() {
                       <th className="py-2 px-2">Qty</th>
                       <th className="py-2 px-2">Price (₹)</th>
                       <th className="py-2 px-2">Disc (₹)</th>
-                      <th className="py-2 px-2">GST</th>
+                      {applyGst && <th className="py-2 px-2">GST %</th>}
                       <th className="py-2 px-2">Total</th>
                       <th className="py-2 px-3 text-right">Del</th>
                     </tr>
@@ -433,20 +494,34 @@ export default function Sales() {
                   <tbody className="divide-y divide-slate-100">
                     {items.length > 0 ? items.map((it, idx) => {
                       const taxable = Math.max(0, it.quantity * it.price - it.discount);
-                      const total = taxable + (taxable * it.gstRate) / 100;
+                      const total = taxable + (applyGst ? (taxable * it.gstRate) / 100 : 0);
                       return (
                         <tr key={idx}>
                           <td className="py-2 px-3 font-bold text-slate-800">{it.name}</td>
-                          <td className="py-2 px-2"><input type="number" min={1} value={it.quantity} onChange={(e) => updateItemField(idx, 'quantity', Math.max(1, Number(e.target.value)))} className="w-16 px-2 py-1 bg-slate-50 border border-slate-200 rounded text-xs" /></td>
-                          <td className="py-2 px-2"><input type="number" min={0} value={it.price} onChange={(e) => updateItemField(idx, 'price', Number(e.target.value))} className="w-24 px-2 py-1 bg-slate-50 border border-slate-200 rounded text-xs" /></td>
-                          <td className="py-2 px-2"><input type="number" min={0} value={it.discount} onChange={(e) => updateItemField(idx, 'discount', Number(e.target.value))} className="w-20 px-2 py-1 bg-slate-50 border border-slate-200 rounded text-xs" /></td>
-                          <td className="py-2 px-2">{it.gstRate}%</td>
+                          <td className="py-2 px-2"><input type="number" min={1} value={it.quantity} onChange={(e) => updateItemField(idx, 'quantity', Math.max(1, Number(e.target.value)))} placeholder="Qty" className="w-16 px-2 py-1 bg-slate-50 border border-slate-200 rounded text-xs" /></td>
+                          <td className="py-2 px-2"><input type="number" min={0} value={it.price} onChange={(e) => updateItemField(idx, 'price', Number(e.target.value))} placeholder="Rate" className="w-24 px-2 py-1 bg-slate-50 border border-slate-200 rounded text-xs" /></td>
+                          <td className="py-2 px-2"><input type="number" min={0} value={it.discount} onChange={(e) => updateItemField(idx, 'discount', Number(e.target.value))} placeholder="Disc" className="w-20 px-2 py-1 bg-slate-50 border border-slate-200 rounded text-xs" /></td>
+                          {applyGst && (
+                            <td className="py-2 px-2">
+                              <select
+                                value={it.gstRate}
+                                onChange={(e) => updateItemField(idx, 'gstRate', Number(e.target.value))}
+                                className="px-1.5 py-1 bg-slate-50 border border-slate-200 rounded text-xs font-semibold"
+                              >
+                                <option value={0}>0%</option>
+                                <option value={5}>5%</option>
+                                <option value={12}>12%</option>
+                                <option value={18}>18%</option>
+                                <option value={28}>28%</option>
+                              </select>
+                            </td>
+                          )}
                           <td className="py-2 px-2 font-bold text-indigo-700">{formatINR(total, true)}</td>
                           <td className="py-2 px-3 text-right"><button type="button" onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))} className="text-rose-500 p-1 hover:bg-rose-50 rounded"><Trash2 className="w-3.5 h-3.5" /></button></td>
                         </tr>
                       );
                     }) : (
-                      <tr><td colSpan={7} className="py-5 text-center text-slate-400">Select a product or service above to add line items.</td></tr>
+                      <tr><td colSpan={applyGst ? 7 : 6} className="py-5 text-center text-slate-400">Select a product or service above to add line items.</td></tr>
                     )}
                   </tbody>
                 </table>
@@ -459,7 +534,12 @@ export default function Sales() {
                 </div>
                 <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-1.5 text-xs">
                   <div className="flex justify-between"><span className="text-slate-500">Subtotal:</span><span className="font-bold">{formatINR(subtotal, true)}</span></div>
-                  <div className="flex justify-between"><span className="text-slate-500">Total GST:</span><span className="font-bold text-emerald-600">{formatINR(totalTax, true)}</span></div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">{applyGst ? 'Total GST:' : 'GST (Optional):'}</span>
+                    <span className={`font-bold ${applyGst ? 'text-emerald-600' : 'text-slate-400'}`}>
+                      {applyGst ? formatINR(totalTax, true) : 'Off (Non-GST)'}
+                    </span>
+                  </div>
                   <div className="flex justify-between text-sm font-black border-t border-slate-200 pt-1.5"><span>Grand Total:</span><span>{formatINR(grandTotal, true)}</span></div>
                   <div className="pt-1.5 flex items-center gap-2">
                     <input type="number" min={0} max={grandTotal} step="0.01" value={amountPaid} onChange={(e) => setAmountPaid(e.target.value)} placeholder={`Paid (${grandTotal})`} className="input-light bg-white flex-1" />
@@ -481,17 +561,32 @@ export default function Sales() {
       )}
 
       {/* Responsive Invoice Preview Modal with jsPDF Download */}
-      {selectedInvoice && (
+      {selectedInvoice && (() => {
+        const invoiceIsGst =
+          selectedInvoice.gstEnabled ??
+          (selectedInvoice.totalTax > 0 || (selectedInvoice.cgstTotal || 0) > 0 || (selectedInvoice.sgstTotal || 0) > 0 || (selectedInvoice.igstTotal || 0) > 0);
+        return (
         <div className="fixed inset-0 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto">
           <div className="bg-white rounded-2xl max-w-2xl w-full p-4 sm:p-6 border border-slate-200 shadow-2xl my-auto max-h-[92dvh] overflow-y-auto">
             <div className="flex flex-col sm:flex-row justify-between items-start gap-3 border-b border-slate-200 pb-4 mb-4">
               <div className="flex items-center gap-3 min-w-0">
                 <AppLogo size="md" />
                 <div className="min-w-0">
-                  <h2 className="text-base sm:text-lg font-black text-indigo-600">TAX INVOICE</h2>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-base sm:text-lg font-black text-indigo-600">
+                      {invoiceIsGst ? 'TAX INVOICE' : 'SALES BILL'}
+                    </h2>
+                    {!invoiceIsGst && (
+                      <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">
+                        Non-GST
+                      </span>
+                    )}
+                  </div>
                   <p className="text-xs font-bold text-slate-800 truncate">{settings?.businessName || 'BizERP Pro'}</p>
                   <p className="text-[11px] text-slate-500">{settings?.address}</p>
-                  {settings?.gstin && <p className="text-[10px] font-mono text-slate-500">GSTIN: {settings.gstin}</p>}
+                  {settings?.gstEnabled !== false && settings?.gstin && (
+                    <p className="text-[10px] font-mono text-slate-500">GSTIN: {settings.gstin}</p>
+                  )}
                 </div>
               </div>
               <div className="sm:text-right shrink-0">
@@ -508,10 +603,24 @@ export default function Sales() {
             </div>
             <div className="overflow-x-auto mb-4 border border-slate-200/80 rounded-xl">
               <table className="w-full text-left text-xs min-w-[440px]">
-                <thead className="bg-slate-50 text-slate-600 border-b border-slate-200"><tr><th className="p-2.5">Item</th><th className="p-2.5">Qty</th><th className="p-2.5 text-right">Rate</th><th className="p-2.5 text-center">GST</th><th className="p-2.5 text-right">Total</th></tr></thead>
+                <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                  <tr>
+                    <th className="p-2.5">Item</th>
+                    <th className="p-2.5">Qty</th>
+                    <th className="p-2.5 text-right">Rate</th>
+                    {invoiceIsGst && <th className="p-2.5 text-center">GST</th>}
+                    <th className="p-2.5 text-right">Total</th>
+                  </tr>
+                </thead>
                 <tbody className="divide-y divide-slate-100">
                   {selectedInvoice.items.map((it, idx) => (
-                    <tr key={idx}><td className="p-2.5 font-semibold text-slate-800">{it.itemName}</td><td className="p-2.5">{it.quantity} {it.unit}</td><td className="p-2.5 text-right">{formatINR(it.price)}</td><td className="p-2.5 text-center">{it.gstRate}%</td><td className="p-2.5 text-right font-bold text-slate-900">{formatINR(it.totalAmount, true)}</td></tr>
+                    <tr key={idx}>
+                      <td className="p-2.5 font-semibold text-slate-800">{it.itemName}</td>
+                      <td className="p-2.5">{it.quantity} {it.unit}</td>
+                      <td className="p-2.5 text-right">{formatINR(it.price)}</td>
+                      {invoiceIsGst && <td className="p-2.5 text-center">{it.gstRate}%</td>}
+                      <td className="p-2.5 text-right font-bold text-slate-900">{formatINR(it.totalAmount, true)}</td>
+                    </tr>
                   ))}
                 </tbody>
               </table>
@@ -519,7 +628,7 @@ export default function Sales() {
             <div className="flex justify-end mb-4">
               <div className="w-full sm:w-64 bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-1 text-xs">
                 <div className="flex justify-between"><span>Subtotal:</span><span>{formatINR(selectedInvoice.subtotal, true)}</span></div>
-                <div className="flex justify-between"><span>GST:</span><span>{formatINR(selectedInvoice.totalTax, true)}</span></div>
+                {invoiceIsGst && <div className="flex justify-between"><span>GST:</span><span>{formatINR(selectedInvoice.totalTax, true)}</span></div>}
                 <div className="flex justify-between font-black text-sm border-t border-slate-200 pt-1"><span>Grand Total:</span><span>{formatINR(selectedInvoice.grandTotal, true)}</span></div>
                 <div className="flex justify-between text-emerald-600 font-bold"><span>Paid:</span><span>{formatINR(selectedInvoice.amountPaid, true)}</span></div>
                 <div className="flex justify-between text-rose-600 font-bold"><span>Balance Due:</span><span>{formatINR(selectedInvoice.balanceDue, true)}</span></div>
@@ -540,7 +649,8 @@ export default function Sales() {
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

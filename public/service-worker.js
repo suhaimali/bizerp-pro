@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bizerp-pwa-v4';
+const CACHE_NAME = 'bizerp-pwa-v17';
 
 self.addEventListener('install', () => {
   self.skipWaiting();

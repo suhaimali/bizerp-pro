@@ -1,13 +1,35 @@
 import {
-  User, Customer, Supplier, Product, Service, Sale, Purchase, Payment,
+  User, RoleDefinition, Customer, Supplier, Product, Service, Sale, Purchase, Payment,
   Expense, Income, Account, CashTransaction, GeneralLedger, StockMovement,
-  Employee, Salary, GstFiling, AuditLog, Settings, DashboardStats, SearchResultItem, Vehicle
+  Employee, Salary, GstFiling, AuditLog, Settings, DashboardStats, SearchResultItem, Vehicle,
+  VehicleServiceRecord, VehicleTripRecord, VehicleFuelRecord,
+  WorkShift, AttendanceRecord, LeaveRequest, AttendanceRegularization, Holiday, AttendancePolicy
 } from '../types';
+import {
+  DEFAULT_ROLES,
+  PERMISSION_MODULES,
+  getDefaultPermissionsForRole,
+  hasAnyPermission,
+  hasPermission,
+  normalizePermissionList,
+  resolveEffectivePermissions
+} from '../utils/rbac';
+import {
+  DEFAULT_ATTENDANCE_POLICY,
+  computeAttendanceMetrics,
+  enumerateDates,
+  getDayOfWeek,
+  parseTimeToMinutes,
+  shiftDateIso,
+  toCurrentTimeHHMM,
+  toLocalDateIso
+} from '../utils/attendanceCalc';
 
 const STORAGE_KEY = 'bizerp_pro_dummy_db_v2';
 
 export interface DummyDatabase {
   users: Array<User & { password?: string }>;
+  roles: RoleDefinition[];
   customers: Customer[];
   suppliers: Supplier[];
   categories: Array<{ _id: string; name: string; description: string }>;
@@ -27,6 +49,15 @@ export interface DummyDatabase {
   salaries: Salary[];
   gstFilings: GstFiling[];
   vehicles: Vehicle[];
+  vehicleServices: VehicleServiceRecord[];
+  vehicleTrips: VehicleTripRecord[];
+  vehicleFuel: VehicleFuelRecord[];
+  shifts: WorkShift[];
+  attendance: AttendanceRecord[];
+  leaves: LeaveRequest[];
+  regularizations: AttendanceRegularization[];
+  holidays: Holiday[];
+  attendancePolicy: AttendancePolicy;
   auditLogs: AuditLog[];
   settings: Settings;
 }
@@ -35,11 +66,20 @@ const daysAgo = (n: number) => new Date(Date.now() - n * 86400000).toISOString()
 const uid = (prefix: string) => `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 
 export function createInitialDummyDb(): DummyDatabase {
+  const roles: RoleDefinition[] = DEFAULT_ROLES.map((r) => ({
+    ...r,
+    permissions: [...r.permissions],
+    createdAt: daysAgo(180),
+    updatedAt: daysAgo(180)
+  }));
+
   const users: Array<User & { password?: string }> = [
-    { id: 'usr_1', _id: 'usr_1', name: 'Super Admin', email: 'admin@bizerppro.in', password: 'admin123', role: 'Business Owner', permissions: ['ALL'], isActive: true, createdAt: daysAgo(180) },
-    { id: 'usr_2', _id: 'usr_2', name: 'Priya Sharma', email: 'priya@bizerppro.in', password: 'user123', role: 'Accountant', permissions: ['ALL'], isActive: true, createdAt: daysAgo(120) },
-    { id: 'usr_3', _id: 'usr_3', name: 'Arjun Deshmukh', email: 'arjun@bizerppro.in', password: 'user123', role: 'Manager', permissions: ['ALL'], isActive: true, createdAt: daysAgo(90) },
-    { id: 'usr_4', _id: 'usr_4', name: 'Sneha Kulkarni', email: 'sneha@bizerppro.in', password: 'user123', role: 'Sales Staff', permissions: ['ALL'], isActive: true, createdAt: daysAgo(45) }
+    { id: 'usr_1', _id: 'usr_1', name: 'Super Admin', email: 'admin@bizerppro.in', password: 'admin123', role: 'Business Owner', useCustomPermissions: false, permissions: ['ALL'], isActive: true, createdAt: daysAgo(180) },
+    { id: 'usr_2', _id: 'usr_2', name: 'Priya Sharma', email: 'priya@bizerppro.in', password: 'user123', role: 'Accountant', useCustomPermissions: false, permissions: getDefaultPermissionsForRole('Accountant'), isActive: true, createdAt: daysAgo(120) },
+    { id: 'usr_3', _id: 'usr_3', name: 'Arjun Deshmukh', email: 'arjun@bizerppro.in', password: 'user123', role: 'Manager', useCustomPermissions: false, permissions: getDefaultPermissionsForRole('Manager'), isActive: true, createdAt: daysAgo(90) },
+    { id: 'usr_4', _id: 'usr_4', name: 'Sneha Kulkarni', email: 'sneha@bizerppro.in', password: 'user123', role: 'Sales Staff', useCustomPermissions: false, permissions: getDefaultPermissionsForRole('Sales Staff'), isActive: true, createdAt: daysAgo(45) },
+    { id: 'usr_5', _id: 'usr_5', name: 'Vikram Joshi', email: 'vikram@bizerppro.in', password: 'user123', role: 'Inventory Officer', useCustomPermissions: false, permissions: getDefaultPermissionsForRole('Inventory Officer'), isActive: true, createdAt: daysAgo(30) },
+    { id: 'usr_6', _id: 'usr_6', name: 'Suresh Jadhav', email: 'suresh@bizerppro.in', password: 'user123', role: 'Fleet Coordinator', useCustomPermissions: false, permissions: getDefaultPermissionsForRole('Fleet Coordinator'), isActive: true, createdAt: daysAgo(20) }
   ];
 
   const accounts: Account[] = [
@@ -234,20 +274,20 @@ export function createInitialDummyDb(): DummyDatabase {
   ];
 
   const expenses: Expense[] = [
-    { _id: 'exp_1', expenseNumber: 'EXP-2601', category: 'Rent', description: 'Monthly commercial office & godown lease', amount: 24000, date: daysAgo(27), paymentAccount: 'HDFC Current Account', paymentMethod: 'Bank Transfer', referenceNumber: 'RENT-NOV26', createdAt: daysAgo(27) },
-    { _id: 'exp_2', expenseNumber: 'EXP-2602', category: 'Electricity', description: 'MSEB commercial power & AC bill', amount: 6850, date: daysAgo(21), paymentAccount: 'UPI / Google Pay', paymentMethod: 'UPI', referenceNumber: 'ELEC-8812', createdAt: daysAgo(21) },
-    { _id: 'exp_3', expenseNumber: 'EXP-2603', category: 'Internet', description: 'Airtel Xstream 300Mbps Business Fiber', amount: 2499, date: daysAgo(18), paymentAccount: 'UPI / Google Pay', paymentMethod: 'UPI', referenceNumber: 'AIR-4410', createdAt: daysAgo(18) },
-    { _id: 'exp_4', expenseNumber: 'EXP-2604', category: 'Transportation', description: 'Local tempo & courier shipping charges', amount: 4320, date: daysAgo(13), paymentAccount: 'Cash in Hand', paymentMethod: 'Cash', referenceNumber: 'LOG-109', createdAt: daysAgo(13) },
-    { _id: 'exp_5', expenseNumber: 'EXP-2605', category: 'Marketing', description: 'Google Ads & festive catalog printing', amount: 8500, date: daysAgo(9), paymentAccount: 'HDFC Current Account', paymentMethod: 'Card', referenceNumber: 'MKT-221', createdAt: daysAgo(9) },
-    { _id: 'exp_6', expenseNumber: 'EXP-2606', category: 'Office', description: 'Pantry, tea, water cans & stationery', amount: 3150, date: daysAgo(5), paymentAccount: 'Cash in Hand', paymentMethod: 'Cash', referenceNumber: 'OFF-332', createdAt: daysAgo(5) },
-    { _id: 'exp_7', expenseNumber: 'EXP-2607', category: 'Maintenance', description: 'Office AC servicing & CCTV tune-up', amount: 2800, date: daysAgo(2), paymentAccount: 'Cash in Hand', paymentMethod: 'Cash', referenceNumber: 'MNT-044', createdAt: daysAgo(2) }
+    { _id: 'exp_1', expenseNumber: 'EXP-2601', category: 'Rent', description: 'Monthly commercial office & godown lease', amount: 24000, date: daysAgo(27), paymentAccount: 'HDFC Current Account', paymentMethod: 'Bank Transfer', referenceNumber: 'RENT-NOV26', status: 'Paid', createdAt: daysAgo(27) },
+    { _id: 'exp_2', expenseNumber: 'EXP-2602', category: 'Electricity', description: 'MSEB commercial power & AC bill', amount: 6850, date: daysAgo(21), paymentAccount: 'UPI / Google Pay', paymentMethod: 'UPI', referenceNumber: 'ELEC-8812', status: 'Paid', createdAt: daysAgo(21) },
+    { _id: 'exp_3', expenseNumber: 'EXP-2603', category: 'Internet', description: 'Airtel Xstream 300Mbps Business Fiber', amount: 2499, date: daysAgo(18), paymentAccount: 'UPI / Google Pay', paymentMethod: 'UPI', referenceNumber: 'AIR-4410', status: 'Paid', createdAt: daysAgo(18) },
+    { _id: 'exp_4', expenseNumber: 'EXP-2604', category: 'Transportation', description: 'Local tempo & courier shipping charges', amount: 4320, date: daysAgo(13), paymentAccount: 'Cash in Hand', paymentMethod: 'Cash', referenceNumber: 'LOG-109', status: 'Approved', createdAt: daysAgo(13) },
+    { _id: 'exp_5', expenseNumber: 'EXP-2605', category: 'Marketing', description: 'Google Ads & festive catalog printing', amount: 8500, date: daysAgo(9), paymentAccount: 'HDFC Current Account', paymentMethod: 'Card', referenceNumber: 'MKT-221', status: 'Paid', createdAt: daysAgo(9) },
+    { _id: 'exp_6', expenseNumber: 'EXP-2606', category: 'Office', description: 'Pantry, tea, water cans & stationery', amount: 3150, date: daysAgo(5), paymentAccount: 'Cash in Hand', paymentMethod: 'Cash', referenceNumber: 'OFF-332', status: 'Pending', createdAt: daysAgo(5) },
+    { _id: 'exp_7', expenseNumber: 'EXP-2607', category: 'Maintenance', description: 'Office AC servicing & CCTV tune-up', amount: 2800, date: daysAgo(2), paymentAccount: 'Cash in Hand', paymentMethod: 'Cash', referenceNumber: 'MNT-044', status: 'Pending', createdAt: daysAgo(2) }
   ];
 
   const incomes: Income[] = [
-    { _id: 'inc_1', incomeNumber: 'INC-2601', category: 'Commission', description: 'Dell Partner quarterly target incentive', amount: 12500, date: daysAgo(24), paymentAccount: 'HDFC Current Account', createdAt: daysAgo(24) },
-    { _id: 'inc_2', incomeNumber: 'INC-2602', category: 'Service Revenue', description: 'Priority warranty facilitation & RMA fee', amount: 4200, date: daysAgo(15), paymentAccount: 'UPI / Google Pay', createdAt: daysAgo(15) },
-    { _id: 'inc_3', incomeNumber: 'INC-2603', category: 'Interest', description: 'ICICI quarterly business sweep interest', amount: 3850, date: daysAgo(10), paymentAccount: 'ICICI Business Savings', createdAt: daysAgo(10) },
-    { _id: 'inc_4', incomeNumber: 'INC-2604', category: 'Scrap Sales', description: 'Old cardboard packaging & e-waste recycling', amount: 1950, date: daysAgo(4), paymentAccount: 'Cash in Hand', createdAt: daysAgo(4) }
+    { _id: 'inc_1', incomeNumber: 'INC-2601', category: 'Commission', description: 'Dell Partner quarterly target incentive', amount: 12500, date: daysAgo(24), paymentAccount: 'HDFC Current Account', paymentMethod: 'Bank Transfer', referenceNumber: 'DELL-Q4', status: 'Received', createdAt: daysAgo(24) },
+    { _id: 'inc_2', incomeNumber: 'INC-2602', category: 'Service Revenue', description: 'Priority warranty facilitation & RMA fee', amount: 4200, date: daysAgo(15), paymentAccount: 'UPI / Google Pay', paymentMethod: 'UPI', referenceNumber: 'RMA-442', status: 'Received', createdAt: daysAgo(15) },
+    { _id: 'inc_3', incomeNumber: 'INC-2603', category: 'Interest', description: 'ICICI quarterly business sweep interest', amount: 3850, date: daysAgo(10), paymentAccount: 'ICICI Business Savings', paymentMethod: 'Bank Transfer', referenceNumber: 'INT-Q4', status: 'Received', createdAt: daysAgo(10) },
+    { _id: 'inc_4', incomeNumber: 'INC-2604', category: 'Scrap Sales', description: 'Old cardboard packaging & e-waste recycling', amount: 1950, date: daysAgo(4), paymentAccount: 'Cash in Hand', paymentMethod: 'Cash', referenceNumber: 'SCR-019', status: 'Pending', createdAt: daysAgo(4) }
   ];
 
   const cashTransactions: CashTransaction[] = [
@@ -291,12 +331,14 @@ export function createInitialDummyDb(): DummyDatabase {
   ];
 
   const employees: Employee[] = [
-    { _id: 'emp_1', name: 'Priya Sharma', phone: '9822334455', email: 'priya@bizerppro.in', designation: 'Senior Accounts Manager', salary: 48000, status: 'Active' },
-    { _id: 'emp_2', name: 'Arjun Deshmukh', phone: '9765432109', email: 'arjun@bizerppro.in', designation: 'Sales & Channel Lead', salary: 38000, status: 'Active' },
-    { _id: 'emp_3', name: 'Sneha Kulkarni', phone: '9890445566', email: 'sneha@bizerppro.in', designation: 'GST Billing Executive', salary: 26000, status: 'Active' },
-    { _id: 'emp_4', name: 'Rohan Patil', phone: '9730112244', email: 'rohan@bizerppro.in', designation: 'Inventory & Warehouse Officer', salary: 24000, status: 'Active' },
-    { _id: 'emp_5', name: 'Amit Joshi', phone: '9850667788', email: 'amit@bizerppro.in', designation: 'Field IT & AMC Technician', salary: 29000, status: 'Active' },
-    { _id: 'emp_6', name: 'Neha Verma', phone: '9819223344', email: 'neha@bizerppro.in', designation: 'Customer Support Associate', salary: 22000, status: 'Inactive' }
+    { _id: 'emp_1', employeeCode: 'EMP-001', name: 'Priya Sharma', phone: '9822334455', email: 'priya@bizerppro.in', department: 'Accounts', designation: 'Senior Accounts Manager', salary: 48000, shiftId: 'shf_1', shiftName: 'General Day Shift', workMode: 'On-Site', weeklyOffDays: [0], leaveQuota: { casual: 12, sick: 8, earned: 15 }, status: 'Active' },
+    { _id: 'emp_2', employeeCode: 'EMP-002', name: 'Arjun Deshmukh', phone: '9765432109', email: 'arjun@bizerppro.in', department: 'Sales', designation: 'Sales & Channel Lead', salary: 38000, shiftId: 'shf_1', shiftName: 'General Day Shift', workMode: 'Hybrid', weeklyOffDays: [0], leaveQuota: { casual: 12, sick: 8, earned: 15 }, status: 'Active' },
+    { _id: 'emp_3', employeeCode: 'EMP-003', name: 'Sneha Kulkarni', phone: '9890445566', email: 'sneha@bizerppro.in', department: 'Accounts', designation: 'GST Billing Executive', salary: 26000, shiftId: 'shf_1', shiftName: 'General Day Shift', workMode: 'On-Site', weeklyOffDays: [0], leaveQuota: { casual: 12, sick: 8, earned: 15 }, status: 'Active' },
+    { _id: 'emp_4', employeeCode: 'EMP-004', name: 'Rohan Patil', phone: '9730112244', email: 'rohan@bizerppro.in', department: 'Warehouse', designation: 'Inventory & Warehouse Officer', salary: 24000, shiftId: 'shf_2', shiftName: 'Morning Warehouse Shift', workMode: 'On-Site', weeklyOffDays: [0], leaveQuota: { casual: 12, sick: 8, earned: 15 }, status: 'Active' },
+    { _id: 'emp_5', employeeCode: 'EMP-005', name: 'Amit Joshi', phone: '9850667788', email: 'amit@bizerppro.in', department: 'Field IT', designation: 'Field IT & AMC Technician', salary: 29000, shiftId: 'shf_3', shiftName: 'Field Service Flex', workMode: 'Field', weeklyOffDays: [0], leaveQuota: { casual: 12, sick: 8, earned: 15 }, status: 'Active' },
+    { _id: 'emp_6', employeeCode: 'EMP-006', name: 'Neha Verma', phone: '9819223344', email: 'neha@bizerppro.in', department: 'Support', designation: 'Customer Support Associate', salary: 22000, shiftId: 'shf_1', shiftName: 'General Day Shift', workMode: 'Remote', weeklyOffDays: [0], leaveQuota: { casual: 12, sick: 8, earned: 15 }, status: 'Inactive' },
+    { _id: 'emp_7', employeeCode: 'EMP-007', name: 'Vikram Joshi', phone: '9844556677', email: 'vikram@bizerppro.in', department: 'Warehouse', designation: 'Inventory Officer', salary: 27000, shiftId: 'shf_2', shiftName: 'Morning Warehouse Shift', workMode: 'On-Site', weeklyOffDays: [0], leaveQuota: { casual: 12, sick: 8, earned: 15 }, status: 'Active' },
+    { _id: 'emp_8', employeeCode: 'EMP-008', name: 'Suresh Jadhav', phone: '9822114455', email: 'suresh@bizerppro.in', department: 'Logistics', designation: 'Fleet Coordinator', salary: 25500, shiftId: 'shf_3', shiftName: 'Field Service Flex', workMode: 'Field', weeklyOffDays: [0], leaveQuota: { casual: 12, sick: 8, earned: 15 }, status: 'Active' }
   ];
 
   const salaries: Salary[] = [
@@ -511,10 +553,477 @@ export function createInitialDummyDb(): DummyDatabase {
       fitnessExpiry: addDaysIso(520),
       lastServiceDate: addDaysIso(-10),
       nextServiceDate: addDaysIso(80),
+      nextServiceOdometerKm: 12000,
       purchaseDate: '2024-06-01',
       documents: [],
       notes: 'Local urgent spares & invoice document runner',
       createdAt: daysAgo(15)
+    }
+  ];
+
+  const vehicleServices: VehicleServiceRecord[] = [
+    {
+      _id: 'vsrv_1',
+      vehicleId: 'veh_1',
+      registrationNumber: 'MH-12-TR-4521',
+      vehicleName: 'Tata Ace Gold Diesel',
+      serviceType: 'Periodic Service',
+      serviceDate: addDaysIso(-22),
+      odometerKm: 26800,
+      nextServiceDate: addDaysIso(68),
+      nextServiceOdometerKm: 32000,
+      workshopName: 'Tata Commercial Authorized Motors, Pune',
+      partsReplaced: 'Engine Oil 15W40, Oil Filter, Air Filter, Coolant Top-up',
+      cost: 6450,
+      billNumber: 'SRV-2026-104',
+      status: 'Completed',
+      notes: '10k km preventive maintenance & belt check',
+      createdAt: daysAgo(22)
+    },
+    {
+      _id: 'vsrv_2',
+      vehicleId: 'veh_2',
+      registrationNumber: 'KL-07-CZ-8890',
+      vehicleName: 'Ashok Leyland Dost+ LE',
+      serviceType: 'Tyre & Alignment',
+      serviceDate: addDaysIso(-40),
+      odometerKm: 41800,
+      nextServiceDate: addDaysIso(20),
+      nextServiceOdometerKm: 45000,
+      workshopName: 'Apollo Commercial Tyre Care, Kochi',
+      partsReplaced: 'Rear Left Tyre Valve, 4-Wheel Alignment & Balancing',
+      cost: 4200,
+      billNumber: 'SRV-2026-089',
+      status: 'Completed',
+      notes: 'Next full oil service due at 45,000 km',
+      createdAt: daysAgo(40)
+    },
+    {
+      _id: 'vsrv_3',
+      vehicleId: 'veh_3',
+      registrationNumber: 'MH-04-DK-7104',
+      vehicleName: 'Eicher Pro 2049 Box Truck',
+      serviceType: 'Engine & Mechanical',
+      serviceDate: addDaysIso(-14),
+      odometerKm: 75400,
+      nextServiceDate: addDaysIso(76),
+      nextServiceOdometerKm: 85000,
+      workshopName: 'Eicher Highway Care Center, Bhiwandi',
+      partsReplaced: 'Diesel Fuel Filter, Turbo Hose Clamp, Synthetic Engine Oil',
+      cost: 12800,
+      billNumber: 'SRV-2026-112',
+      status: 'Completed',
+      notes: 'Full highway readiness inspection cleared',
+      createdAt: daysAgo(14)
+    },
+    {
+      _id: 'vsrv_4',
+      vehicleId: 'veh_4',
+      registrationNumber: 'KA-01-MN-3312',
+      vehicleName: 'Mahindra Bolero Pik-Up ExtraLong',
+      serviceType: 'Brake & Clutch',
+      serviceDate: addDaysIso(-1),
+      odometerKm: 52340,
+      nextServiceDate: addDaysIso(90),
+      nextServiceOdometerKm: 60000,
+      workshopName: 'Mahindra Commercial Workshop, Bengaluru',
+      partsReplaced: 'Front Brake Pads, Clutch Plate Assembly & Flywheel Skimming',
+      cost: 15900,
+      billNumber: 'SRV-2026-129',
+      status: 'In Progress',
+      notes: 'Vehicle under workshop bay — road test pending',
+      createdAt: daysAgo(1)
+    },
+    {
+      _id: 'vsrv_5',
+      vehicleId: 'veh_5',
+      registrationNumber: 'MH-01-EV-9055',
+      vehicleName: 'Maruti Suzuki Eeco Cargo CNG',
+      serviceType: 'Inspection & Fitness',
+      serviceDate: addDaysIso(7),
+      odometerKm: 11280,
+      nextServiceDate: addDaysIso(72),
+      nextServiceOdometerKm: 16000,
+      workshopName: 'CNG Kit Safety & Periodic Center, Mumbai',
+      partsReplaced: 'CNG Cylinder Valve Leak Check & Injector Cleaning',
+      cost: 3200,
+      billNumber: 'SCH-2026-135',
+      status: 'Scheduled',
+      notes: 'Upcoming scheduled CNG safety check',
+      createdAt: daysAgo(0)
+    }
+  ];
+
+  const vehicleTrips: VehicleTripRecord[] = [
+    {
+      _id: 'vtrp_1',
+      tripNumber: 'TRP-2026-041',
+      vehicleId: 'veh_1',
+      registrationNumber: 'MH-12-TR-4521',
+      vehicleName: 'Tata Ace Gold Diesel',
+      driverName: 'Suresh Jadhav',
+      driverPhone: '9822114455',
+      origin: 'Pune Chakan Hub',
+      destination: 'Nashik MIDC Client Depot',
+      departureDate: addDaysIso(0),
+      startOdometerKm: 28240,
+      distanceKm: 210,
+      cargoDescription: '42 Cartons POS Thermal Printers & Network Switches',
+      invoiceRef: 'INV-2026-0011',
+      freightRevenue: 14500,
+      tripExpense: 1850,
+      status: 'In Transit',
+      notes: 'En route via NH-60 — ETA evening',
+      createdAt: daysAgo(0)
+    },
+    {
+      _id: 'vtrp_2',
+      tripNumber: 'TRP-2026-040',
+      vehicleId: 'veh_3',
+      registrationNumber: 'MH-04-DK-7104',
+      vehicleName: 'Eicher Pro 2049 Box Truck',
+      driverName: 'Rajesh Shinde',
+      driverPhone: '9765332211',
+      origin: 'Mumbai Bhiwandi Warehouse',
+      destination: 'Surat Textile & Tech Park',
+      departureDate: addDaysIso(-3),
+      returnDate: addDaysIso(-2),
+      startOdometerKm: 76310,
+      endOdometerKm: 76890,
+      distanceKm: 580,
+      cargoDescription: '18 Pallets UPS Backups & Rack Servers',
+      invoiceRef: 'INV-2026-0008',
+      freightRevenue: 28400,
+      tripExpense: 4100,
+      status: 'Completed',
+      notes: 'POD signed by Deccan Logistics Hub',
+      createdAt: daysAgo(3)
+    },
+    {
+      _id: 'vtrp_3',
+      tripNumber: 'TRP-2026-039',
+      vehicleId: 'veh_2',
+      registrationNumber: 'KL-07-CZ-8890',
+      vehicleName: 'Ashok Leyland Dost+ LE',
+      driverName: 'Manoj Nair',
+      driverPhone: '9847001122',
+      origin: 'Main Warehouse Hub',
+      destination: 'Kottayam Retail Cluster',
+      departureDate: addDaysIso(-6),
+      returnDate: addDaysIso(-5),
+      startOdometerKm: 43800,
+      endOdometerKm: 44120,
+      distanceKm: 320,
+      cargoDescription: 'Barcode Scanners, Laptops & Accessories',
+      invoiceRef: 'INV-2026-0006',
+      freightRevenue: 16200,
+      tripExpense: 2150,
+      status: 'Completed',
+      notes: 'Delivered on time without shortages',
+      createdAt: daysAgo(6)
+    },
+    {
+      _id: 'vtrp_4',
+      tripNumber: 'TRP-2026-038',
+      vehicleId: 'veh_5',
+      registrationNumber: 'MH-01-EV-9055',
+      vehicleName: 'Maruti Suzuki Eeco Cargo CNG',
+      driverName: 'Deepak Sawant',
+      driverPhone: '9892556677',
+      origin: 'Head Office Mumbai',
+      destination: 'Navi Mumbai Vashi Infotech',
+      departureDate: addDaysIso(1),
+      startOdometerKm: 11280,
+      distanceKm: 76,
+      cargoDescription: 'Office Monitors & Docking Stations Batch #19',
+      invoiceRef: 'INV-2026-0012',
+      freightRevenue: 6800,
+      tripExpense: 650,
+      status: 'Scheduled',
+      notes: 'Morning 08:30 AM loading dock bay #2',
+      createdAt: daysAgo(0)
+    }
+  ];
+
+  const vehicleFuel: VehicleFuelRecord[] = [
+    {
+      _id: 'vful_1',
+      vehicleId: 'veh_1',
+      registrationNumber: 'MH-12-TR-4521',
+      vehicleName: 'Tata Ace Gold Diesel',
+      date: addDaysIso(-1),
+      stationName: 'HPCL Highway Plaza, Chakan',
+      fuelType: 'Diesel',
+      litres: 32.5,
+      ratePerLitre: 94.2,
+      totalCost: 3061.5,
+      odometerKm: 28240,
+      previousOdometerKm: 27710,
+      mileageKmpl: 16.3,
+      fullTank: true,
+      paymentRef: 'UPI-HP-99210',
+      notes: 'Filled prior to Pune–Nashik trip',
+      createdAt: daysAgo(1)
+    },
+    {
+      _id: 'vful_2',
+      vehicleId: 'veh_3',
+      registrationNumber: 'MH-04-DK-7104',
+      vehicleName: 'Eicher Pro 2049 Box Truck',
+      date: addDaysIso(-3),
+      stationName: 'IndianOil Coco Pump, Bhiwandi',
+      fuelType: 'Diesel',
+      litres: 68,
+      ratePerLitre: 93.8,
+      totalCost: 6378.4,
+      odometerKm: 76310,
+      previousOdometerKm: 75700,
+      mileageKmpl: 9.0,
+      fullTank: true,
+      paymentRef: 'FASTAG-IOC-4412',
+      notes: 'Surat trunk route full-tank fill',
+      createdAt: daysAgo(3)
+    },
+    {
+      _id: 'vful_3',
+      vehicleId: 'veh_2',
+      registrationNumber: 'KL-07-CZ-8890',
+      vehicleName: 'Ashok Leyland Dost+ LE',
+      date: addDaysIso(-6),
+      stationName: 'BPCL Express Fuel, Kochi',
+      fuelType: 'Diesel',
+      litres: 28,
+      ratePerLitre: 95.1,
+      totalCost: 2662.8,
+      odometerKm: 43800,
+      previousOdometerKm: 43390,
+      mileageKmpl: 14.6,
+      fullTank: true,
+      paymentRef: 'CASH-BP-1092',
+      notes: 'Monthly efficiency within spec',
+      createdAt: daysAgo(6)
+    },
+    {
+      _id: 'vful_4',
+      vehicleId: 'veh_5',
+      registrationNumber: 'MH-01-EV-9055',
+      vehicleName: 'Maruti Suzuki Eeco Cargo CNG',
+      date: addDaysIso(-8),
+      stationName: 'Mahanagar Gas CNG Pump, Andheri',
+      fuelType: 'CNG',
+      litres: 14.2,
+      ratePerLitre: 79.5,
+      totalCost: 1128.9,
+      odometerKm: 11210,
+      previousOdometerKm: 10910,
+      mileageKmpl: 21.1,
+      fullTank: true,
+      paymentRef: 'UPI-MGL-7821',
+      notes: 'Best cost/km van in fleet',
+      createdAt: daysAgo(8)
+    }
+  ];
+
+  const shifts: WorkShift[] = [
+    {
+      _id: 'shf_1', name: 'General Day Shift', code: 'GEN', startTime: '09:30', endTime: '18:30',
+      graceMinutes: 15, halfDayHours: 4.5, fullDayHours: 8, breakMinutes: 60,
+      overtimeAfterHours: 8.5, overtimeMultiplier: 1.5, weeklyOffDays: [0],
+      color: 'indigo', isDefault: true, isActive: true
+    },
+    {
+      _id: 'shf_2', name: 'Morning Warehouse Shift', code: 'MRN', startTime: '08:00', endTime: '17:00',
+      graceMinutes: 10, halfDayHours: 4.5, fullDayHours: 8, breakMinutes: 60,
+      overtimeAfterHours: 8.5, overtimeMultiplier: 1.5, weeklyOffDays: [0],
+      color: 'emerald', isDefault: false, isActive: true
+    },
+    {
+      _id: 'shf_3', name: 'Field Service Flex', code: 'FLD', startTime: '10:00', endTime: '19:00',
+      graceMinutes: 20, halfDayHours: 4.5, fullDayHours: 8, breakMinutes: 60,
+      overtimeAfterHours: 8.5, overtimeMultiplier: 1.75, weeklyOffDays: [0],
+      color: 'amber', isDefault: false, isActive: true
+    }
+  ];
+
+  const yr = new Date().getFullYear();
+  const holidays: Holiday[] = [
+    { _id: 'hol_1', name: 'Republic Day', date: `${yr}-01-26`, type: 'National', description: 'National Holiday - Republic Day of India', isPaid: true },
+    { _id: 'hol_2', name: 'Holi Festival', date: `${yr}-03-04`, type: 'Regional', description: 'Festival of Colors', isPaid: true },
+    { _id: 'hol_3', name: 'Maharashtra / Labour Day', date: `${yr}-05-01`, type: 'Regional', description: 'State Foundation & Workers Day', isPaid: true },
+    { _id: 'hol_4', name: 'Independence Day', date: `${yr}-08-15`, type: 'National', description: 'National Holiday - Independence Day', isPaid: true },
+    { _id: 'hol_5', name: 'Gandhi Jayanti', date: `${yr}-10-02`, type: 'National', description: 'National Holiday', isPaid: true },
+    { _id: 'hol_6', name: 'Diwali (Lakshmi Pujan)', date: `${yr}-11-08`, type: 'National', description: 'Festival of Lights', isPaid: true },
+    { _id: 'hol_7', name: 'Christmas Day', date: `${yr}-12-25`, type: 'National', description: 'Christmas Holiday', isPaid: true },
+    { _id: 'hol_8', name: 'New Year Day', date: `${yr + 1}-01-01`, type: 'Company', description: 'Company Annual Holiday', isPaid: true }
+  ];
+
+  const attendancePolicy: AttendancePolicy = { ...DEFAULT_ATTENDANCE_POLICY };
+  const todayIso = toLocalDateIso();
+  const holidayDates = new Set(holidays.map((h) => h.date));
+  const attendance: AttendanceRecord[] = [];
+  const activeEmps = employees.filter((e) => e.status === 'Active');
+
+  for (let offset = 25; offset >= 0; offset--) {
+    const dt = shiftDateIso(todayIso, -offset);
+    const dow = getDayOfWeek(dt);
+    const isHoliday = holidayDates.has(dt);
+    for (let idx = 0; idx < activeEmps.length; idx++) {
+      const emp = activeEmps[idx];
+      const shift = shifts.find((s) => s._id === emp.shiftId) || shifts[0];
+
+      if (isHoliday || dow === 0) {
+        attendance.push({
+          _id: `att_${emp._id}_${dt}`,
+          employeeId: emp._id,
+          employeeName: emp.name,
+          employeeCode: emp.employeeCode,
+          department: emp.department,
+          date: dt,
+          shiftId: shift._id,
+          shiftName: shift.name,
+          status: isHoliday ? 'Holiday' : 'Week Off',
+          totalBreakMinutes: 0,
+          workHours: 0,
+          lateMinutes: 0,
+          earlyLeaveMinutes: 0,
+          overtimeHours: 0,
+          overtimeApproved: false,
+          workMode: 'On-Site',
+          checkInMethod: 'Manual',
+          location: isHoliday ? 'Company Holiday' : 'Weekly Off',
+          markedBy: 'System'
+        });
+        continue;
+      }
+
+      if (offset === 0) {
+        if (idx === 4) {
+          attendance.push({
+            _id: `att_${emp._id}_${dt}`, employeeId: emp._id, employeeName: emp.name, employeeCode: emp.employeeCode, department: emp.department,
+            date: dt, shiftId: shift._id, shiftName: shift.name, status: 'On Duty', checkIn: '10:05',
+            totalBreakMinutes: 0, workHours: 0, lateMinutes: 0, earlyLeaveMinutes: 0, overtimeHours: 0, overtimeApproved: false,
+            workMode: 'Field', checkInMethod: 'Geofence', location: 'Client Site — Andheri East, Mumbai',
+            geoCoords: { lat: 19.1136, lng: 72.8697, accuracy: 18 }, notes: 'On-site AMC installation visit', markedBy: 'Live Clock'
+          });
+        } else if (idx === 1) {
+          const m = computeAttendanceMetrics({ checkIn: '09:34', shift, policy: attendancePolicy, explicitStatus: 'WFH' });
+          attendance.push({
+            _id: `att_${emp._id}_${dt}`, employeeId: emp._id, employeeName: emp.name, employeeCode: emp.employeeCode, department: emp.department,
+            date: dt, shiftId: shift._id, shiftName: shift.name, status: 'WFH', checkIn: '09:34', ...m,
+            overtimeApproved: false, workMode: 'Remote', checkInMethod: 'Live Clock', location: 'Remote / Home Office', markedBy: 'Live Clock'
+          });
+        } else if (idx === 3) {
+          const m = computeAttendanceMetrics({ checkIn: '08:28', shift, policy: attendancePolicy, explicitStatus: 'Late' });
+          attendance.push({
+            _id: `att_${emp._id}_${dt}`, employeeId: emp._id, employeeName: emp.name, employeeCode: emp.employeeCode, department: emp.department,
+            date: dt, shiftId: shift._id, shiftName: shift.name, status: 'Late', checkIn: '08:28', ...m,
+            overtimeApproved: false, workMode: 'On-Site', checkInMethod: 'Biometric', location: 'Main Warehouse Gate 1', markedBy: 'Biometric Sync'
+          });
+        } else {
+          const checkIn = idx === 0 ? '09:24' : '09:29';
+          const m = computeAttendanceMetrics({ checkIn, shift, policy: attendancePolicy, explicitStatus: 'Present' });
+          attendance.push({
+            _id: `att_${emp._id}_${dt}`, employeeId: emp._id, employeeName: emp.name, employeeCode: emp.employeeCode, department: emp.department,
+            date: dt, shiftId: shift._id, shiftName: shift.name, status: 'Present', checkIn, ...m,
+            overtimeApproved: false, workMode: 'On-Site', checkInMethod: 'Live Clock', location: 'Head Office — MG Road, Mumbai', markedBy: 'Live Clock'
+          });
+        }
+        continue;
+      }
+
+      const seedHash = (offset * 7 + idx * 13) % 23;
+      let status: AttendanceRecord['status'] = 'Present';
+      let checkIn = shift.code === 'MRN' ? '07:56' : shift.code === 'FLD' ? '09:58' : '09:26';
+      let checkOut = shift.code === 'MRN' ? '17:08' : shift.code === 'FLD' ? '19:10' : '18:38';
+      let workMode: AttendanceRecord['workMode'] = shift.code === 'FLD' ? 'Field' : 'On-Site';
+      let method: AttendanceRecord['checkInMethod'] = 'Biometric';
+      let otApproved = false;
+      let notes = '';
+
+      if (seedHash === 2) {
+        status = 'Late';
+        checkIn = shift.code === 'MRN' ? '08:35' : shift.code === 'FLD' ? '10:38' : '10:04';
+        checkOut = shift.code === 'MRN' ? '17:15' : shift.code === 'FLD' ? '19:20' : '18:45';
+        notes = 'Delayed due to local traffic';
+      } else if (seedHash === 5 && idx === 1) {
+        status = 'WFH'; workMode = 'Remote'; method = 'Live Clock'; checkIn = '09:32'; checkOut = '18:40';
+      } else if (seedHash === 9 && idx === 3) {
+        status = 'Half Day'; checkIn = '08:04'; checkOut = '13:10'; notes = 'Left after morning dispatch';
+      } else if (seedHash === 13 && idx === 2) {
+        status = 'Absent'; checkIn = ''; checkOut = ''; notes = 'Unscheduled absence';
+      } else if (seedHash === 17 && idx === 0) {
+        status = 'On Leave'; checkIn = ''; checkOut = ''; notes = 'Approved Casual Leave';
+      } else if (seedHash === 4 || seedHash === 19 || (offset === 1 && idx !== 2)) {
+        if (offset === 1) {
+          checkOut = shift.code === 'MRN' ? '19:45' : shift.code === 'FLD' ? '21:15' : idx === 0 ? '20:45' : '20:15';
+          otApproved = idx === 0 || idx === 4;
+          notes = idx === 0
+            ? 'Month-start GST reconciliation & ledger closing OT'
+            : idx === 1
+            ? 'Urgent distributor order dispatch & billing support'
+            : idx === 3
+            ? 'Evening warehouse inventory stock-take & rack audit'
+            : 'Extended client server deployment & testing';
+        } else {
+          checkOut = shift.code === 'MRN' ? '19:30' : shift.code === 'FLD' ? '21:15' : '20:45';
+          otApproved = seedHash === 4;
+          notes = 'Month-end closing & dispatch overtime';
+        }
+      }
+
+      const m = checkIn && checkOut
+        ? computeAttendanceMetrics({ checkIn, checkOut, totalBreakMinutes: status === 'Half Day' ? 15 : 60, shift, policy: attendancePolicy, explicitStatus: status })
+        : { totalBreakMinutes: 0, workHours: 0, lateMinutes: 0, earlyLeaveMinutes: 0, overtimeHours: 0, suggestedStatus: status };
+
+      attendance.push({
+        _id: `att_${emp._id}_${dt}`, employeeId: emp._id, employeeName: emp.name, employeeCode: emp.employeeCode, department: emp.department,
+        date: dt, shiftId: shift._id, shiftName: shift.name, status, checkIn: checkIn || undefined, checkOut: checkOut || undefined,
+        totalBreakMinutes: m.totalBreakMinutes, workHours: m.workHours, lateMinutes: m.lateMinutes, earlyLeaveMinutes: m.earlyLeaveMinutes,
+        overtimeHours: m.overtimeHours, overtimeApproved: m.overtimeHours > 0 ? otApproved : false,
+        workMode, checkInMethod: method,
+        location: workMode === 'Remote' ? 'Remote / WFH' : workMode === 'Field' ? 'Client Site Visit' : 'Head Office — Mumbai',
+        notes: notes || undefined, markedBy: 'Biometric Sync'
+      });
+    }
+  }
+
+  const leaves: LeaveRequest[] = [
+    {
+      _id: 'lv_1', employeeId: 'emp_1', employeeName: 'Priya Sharma', department: 'Accounts',
+      leaveType: 'Casual Leave', startDate: shiftDateIso(todayIso, -12), endDate: shiftDateIso(todayIso, -11),
+      days: 2, isHalfDay: false, reason: 'Family function out of station', status: 'Approved',
+      appliedOn: daysAgo(15), reviewedBy: 'Super Admin', reviewedAt: daysAgo(13), reviewerNote: 'Approved — handover completed'
+    },
+    {
+      _id: 'lv_2', employeeId: 'emp_3', employeeName: 'Sneha Kulkarni', department: 'Accounts',
+      leaveType: 'Sick Leave', startDate: shiftDateIso(todayIso, -6), endDate: shiftDateIso(todayIso, -6),
+      days: 1, isHalfDay: false, reason: 'Viral fever and medical rest', status: 'Approved',
+      appliedOn: daysAgo(6), reviewedBy: 'Super Admin', reviewedAt: daysAgo(6), reviewerNote: 'Take rest'
+    },
+    {
+      _id: 'lv_3', employeeId: 'emp_2', employeeName: 'Arjun Deshmukh', department: 'Sales',
+      leaveType: 'Earned Leave', startDate: shiftDateIso(todayIso, 4), endDate: shiftDateIso(todayIso, 6),
+      days: 3, isHalfDay: false, reason: 'Planned annual family vacation', status: 'Pending', appliedOn: daysAgo(1)
+    },
+    {
+      _id: 'lv_4', employeeId: 'emp_4', employeeName: 'Rohan Patil', department: 'Warehouse',
+      leaveType: 'Casual Leave', startDate: shiftDateIso(todayIso, 2), endDate: shiftDateIso(todayIso, 2),
+      days: 0.5, isHalfDay: true, reason: 'Personal banking work in afternoon', status: 'Pending', appliedOn: daysAgo(0)
+    }
+  ];
+
+  const regularizations: AttendanceRegularization[] = [
+    {
+      _id: 'reg_1', employeeId: 'emp_4', employeeName: 'Rohan Patil', department: 'Warehouse',
+      date: shiftDateIso(todayIso, -2), requestType: 'Missed Punch', requestedStatus: 'Present',
+      requestedCheckIn: '08:02', requestedCheckOut: '17:12',
+      reason: 'Biometric scanner offline during morning truck unloading', status: 'Pending', createdAt: daysAgo(1)
+    },
+    {
+      _id: 'reg_2', employeeId: 'emp_5', employeeName: 'Amit Joshi', department: 'Field IT',
+      date: shiftDateIso(todayIso, -1), requestType: 'On-Duty / Field Visit', requestedStatus: 'On Duty',
+      requestedCheckIn: '09:50', requestedCheckOut: '19:30',
+      reason: 'Full-day server migration at Mehta Digital Solutions client site', status: 'Pending', createdAt: daysAgo(0)
     }
   ];
 
@@ -528,6 +1037,7 @@ export function createInitialDummyDb(): DummyDatabase {
     state: 'Maharashtra',
     pinCode: '400001',
     gstin: '27AABCU9603R1ZN',
+    gstEnabled: true,
     invoicePrefix: 'INV-2026-',
     currencySymbol: '₹',
     financialYear: '2026-2027',
@@ -535,9 +1045,12 @@ export function createInitialDummyDb(): DummyDatabase {
   };
 
   return {
-    users, customers, suppliers, categories, brands, products, services,
+    users, roles, customers, suppliers, categories, brands, products, services,
     sales, purchases, payments, expenses, incomes, accounts, cashTransactions,
-    generalLedger, stockMovements, employees, salaries, gstFilings, vehicles, auditLogs, settings
+    generalLedger, stockMovements, employees, salaries, gstFilings, vehicles,
+    vehicleServices, vehicleTrips, vehicleFuel,
+    shifts, attendance, leaves, regularizations, holidays, attendancePolicy,
+    auditLogs, settings
   };
 }
 
@@ -547,10 +1060,73 @@ function loadDb(): DummyDatabase {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && Array.isArray(parsed.customers) && Array.isArray(parsed.sales)) {
-        if (!Array.isArray(parsed.vehicles)) {
-          parsed.vehicles = createInitialDummyDb().vehicles;
-          saveDb(parsed);
+        let migrated = false;
+        const fresh = createInitialDummyDb();
+        if (!Array.isArray(parsed.roles) || parsed.roles.length === 0) { parsed.roles = fresh.roles; migrated = true; }
+        if (Array.isArray(parsed.users)) {
+          for (const u of parsed.users) {
+            if (u.role !== 'Business Owner' && !u.useCustomPermissions && Array.isArray(u.permissions) && u.permissions.includes('ALL')) {
+              u.permissions = getDefaultPermissionsForRole(u.role);
+              u.useCustomPermissions = false;
+              migrated = true;
+            }
+          }
+          for (const seedUser of fresh.users) {
+            if (!parsed.users.some((u: User) => u.email.toLowerCase() === seedUser.email.toLowerCase())) {
+              parsed.users.push(seedUser);
+              migrated = true;
+            }
+          }
         }
+        if (Array.isArray(parsed.employees)) {
+          for (const seedEmp of fresh.employees) {
+            if (!parsed.employees.some((e: Employee) => (e.email || '').toLowerCase() === (seedEmp.email || '').toLowerCase())) {
+              parsed.employees.push(seedEmp);
+              migrated = true;
+            }
+          }
+        }
+        if (!Array.isArray(parsed.vehicles)) { parsed.vehicles = fresh.vehicles; migrated = true; }
+        if (!Array.isArray(parsed.vehicleServices)) { parsed.vehicleServices = fresh.vehicleServices; migrated = true; }
+        if (!Array.isArray(parsed.vehicleTrips)) { parsed.vehicleTrips = fresh.vehicleTrips; migrated = true; }
+        if (!Array.isArray(parsed.vehicleFuel)) { parsed.vehicleFuel = fresh.vehicleFuel; migrated = true; }
+        if (!Array.isArray(parsed.shifts)) { parsed.shifts = fresh.shifts; migrated = true; }
+        if (!Array.isArray(parsed.attendance)) { parsed.attendance = fresh.attendance; migrated = true; }
+        if (!Array.isArray(parsed.leaves)) { parsed.leaves = fresh.leaves; migrated = true; }
+        if (!Array.isArray(parsed.regularizations)) { parsed.regularizations = fresh.regularizations; migrated = true; }
+        if (!Array.isArray(parsed.holidays)) { parsed.holidays = fresh.holidays; migrated = true; }
+        if (!parsed.attendancePolicy) { parsed.attendancePolicy = fresh.attendancePolicy; migrated = true; }
+        // Backfill current-month OT records & expense/income statuses if missing
+        const curMonth = toLocalDateIso().slice(0, 7);
+        const hasCurMonthOt = (parsed.attendance || []).some(
+          (a: AttendanceRecord) => a.date?.startsWith(curMonth) && Number(a.overtimeHours || 0) > 0
+        );
+        if (!hasCurMonthOt) {
+          const freshOt = fresh.attendance.filter((a) => a.date.startsWith(curMonth) && a.overtimeHours > 0);
+          for (const rec of freshOt) {
+            const idx = parsed.attendance.findIndex(
+              (x: AttendanceRecord) => x.employeeId === rec.employeeId && x.date === rec.date
+            );
+            if (idx !== -1) parsed.attendance[idx] = rec;
+            else parsed.attendance.unshift(rec);
+          }
+          migrated = true;
+        }
+        if (Array.isArray(parsed.expenses) && parsed.expenses.some((e: Expense) => !e.status)) {
+          parsed.expenses = parsed.expenses.map((e: Expense, i: number) => ({
+            ...e,
+            status: e.status || (i >= parsed.expenses.length - 2 ? 'Pending' : 'Paid')
+          }));
+          migrated = true;
+        }
+        if (Array.isArray(parsed.incomes) && parsed.incomes.some((inc: Income) => !inc.status)) {
+          parsed.incomes = parsed.incomes.map((inc: Income, i: number) => ({
+            ...inc,
+            status: inc.status || (i === parsed.incomes.length - 1 ? 'Pending' : 'Received')
+          }));
+          migrated = true;
+        }
+        if (migrated) saveDb(parsed);
         return parsed;
       }
     }
@@ -598,6 +1174,205 @@ export function resetLocalDummyDb() {
   return fresh;
 }
 
+function resolveDummyActor(db: DummyDatabase): (User & { permissions: string[] }) | null {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('bizerp_user') : null;
+    if (!raw) return null;
+    const saved = JSON.parse(raw);
+    const live =
+      db.users.find((u) => (u._id || u.id) === (saved._id || saved.id)) ||
+      db.users.find((u) => u.email.toLowerCase() === String(saved.email || '').toLowerCase());
+    if (!live) return null;
+    if (live.isActive === false) throw new Error('Account is inactive or suspended');
+    const perms = resolveEffectivePermissions(live, db.roles);
+    return { ...live, id: live.id || live._id || '', permissions: perms };
+  } catch (err: any) {
+    if (/inactive|suspended/i.test(err?.message || '')) throw err;
+    return null;
+  }
+}
+
+function assertDummyPermission(actor: (User & { permissions: string[] }) | null, pathname: string, method: string, body: any) {
+  if (!actor) throw new Error('Authentication required');
+
+  const deny = (label: string, action: string) => {
+    throw new Error(`Access denied: '${actor.role}' role does not have ${action} permission for ${label}`);
+  };
+  const check = (moduleId: string, action: 'view' | 'create' | 'edit' | 'delete' | 'approve' | 'manage', label?: string) => {
+    if (!hasPermission(actor, moduleId, action)) {
+      const meta = PERMISSION_MODULES.find((m) => m.id === moduleId);
+      deny(label || meta?.label || moduleId, action);
+    }
+  };
+  const checkAny = (pairs: Array<[string, 'view' | 'create' | 'edit' | 'delete' | 'approve' | 'manage']>) => {
+    if (!hasAnyPermission(actor, pairs)) {
+      throw new Error(`Access denied: '${actor.role}' role is not permitted to access this resource`);
+    }
+  };
+  const crudAction = (m: string): 'view' | 'create' | 'edit' | 'delete' =>
+    m === 'POST' ? 'create' : m === 'PUT' || m === 'PATCH' ? 'edit' : m === 'DELETE' ? 'delete' : 'view';
+
+  if (pathname === '/api/seed' && method === 'POST') {
+    if (body?.reset) check('settings', 'manage', 'Business Settings');
+    return;
+  }
+  if (pathname === '/api/dashboard/stats' && method === 'GET') {
+    checkAny([['dashboard', 'view'], ['reports', 'view']]);
+    return;
+  }
+  if (pathname === '/api/roles/catalog') return;
+  if (pathname === '/api/roles' || pathname.startsWith('/api/roles/')) {
+    if (method === 'GET') checkAny([['team-users', 'view'], ['settings', 'view']]);
+    else check('team-users', 'manage', 'Roles & Permissions');
+    return;
+  }
+  if (pathname === '/api/users' || pathname.startsWith('/api/users/')) {
+    check('team-users', crudAction(method), 'Team & Users');
+    return;
+  }
+  if (pathname === '/api/customers' || pathname.startsWith('/api/customers/')) {
+    if (method === 'GET') checkAny([['customers', 'view'], ['sales', 'view'], ['payments', 'view']]);
+    else check('customers', crudAction(method));
+    return;
+  }
+  if (pathname === '/api/suppliers' || pathname.startsWith('/api/suppliers/')) {
+    if (method === 'GET') checkAny([['suppliers', 'view'], ['purchases', 'view'], ['payments', 'view'], ['vehicles', 'view']]);
+    else check('suppliers', crudAction(method));
+    return;
+  }
+  if (pathname === '/api/categories' || pathname.startsWith('/api/categories/') || pathname === '/api/brands' || pathname.startsWith('/api/brands/')) {
+    if (method === 'GET') checkAny([['products', 'view'], ['sales', 'view'], ['inventory', 'view']]);
+    else check('products', crudAction(method));
+    return;
+  }
+  if (pathname === '/api/products' || pathname.startsWith('/api/products/')) {
+    if (method === 'GET') checkAny([['products', 'view'], ['sales', 'view'], ['purchases', 'view'], ['inventory', 'view']]);
+    else check('products', crudAction(method));
+    return;
+  }
+  if (pathname === '/api/services' || pathname.startsWith('/api/services/')) {
+    if (method === 'GET') checkAny([['services', 'view'], ['sales', 'view']]);
+    else check('services', crudAction(method));
+    return;
+  }
+  if (pathname === '/api/sales' || pathname.startsWith('/api/sales/')) {
+    if (method === 'GET') checkAny([['sales', 'view'], ['gst', 'view']]);
+    else check('sales', crudAction(method));
+    return;
+  }
+  if (pathname === '/api/purchases' || pathname.startsWith('/api/purchases/')) {
+    if (method === 'GET') checkAny([['purchases', 'view'], ['gst', 'view']]);
+    else check('purchases', crudAction(method));
+    return;
+  }
+  if (pathname === '/api/payments' || pathname.startsWith('/api/payments/')) {
+    check('payments', crudAction(method));
+    return;
+  }
+  if (pathname === '/api/expenses' || pathname.startsWith('/api/expenses/') || pathname === '/api/incomes' || pathname.startsWith('/api/incomes/')) {
+    if (pathname.endsWith('/status') && method === 'PATCH') checkAny([['expenses', 'approve'], ['expenses', 'edit']]);
+    else check('expenses', crudAction(method));
+    return;
+  }
+  if (pathname === '/api/accounts' || pathname.startsWith('/api/accounts/')) {
+    if (method === 'GET') checkAny([['accounts', 'view'], ['cashbook', 'view'], ['expenses', 'view']]);
+    else check('accounts', crudAction(method));
+    return;
+  }
+  if (pathname === '/api/cash-transactions' || pathname.startsWith('/api/cash-transactions/')) {
+    check('cashbook', crudAction(method));
+    return;
+  }
+  if (pathname === '/api/general-ledger' || pathname.startsWith('/api/general-ledger/')) {
+    check('reports', crudAction(method));
+    return;
+  }
+  if (pathname === '/api/stock-movements' || pathname.startsWith('/api/stock-movements/')) {
+    check('inventory', crudAction(method));
+    return;
+  }
+  if (pathname === '/api/employees' || pathname.startsWith('/api/employees/')) {
+    if (method === 'GET') checkAny([['staff', 'view'], ['attendance', 'view']]);
+    else if (method === 'PUT') checkAny([['staff', 'edit'], ['attendance', 'approve']]);
+    else check('staff', crudAction(method));
+    return;
+  }
+  if (pathname === '/api/salaries/sync-attendance') {
+    check('staff', 'manage');
+    return;
+  }
+  if (pathname === '/api/salaries' || pathname.startsWith('/api/salaries/')) {
+    if (method === 'GET') checkAny([['staff', 'view'], ['attendance', 'approve']]);
+    else if (method === 'POST') checkAny([['staff', 'create'], ['staff', 'manage']]);
+    else if (method === 'PUT') checkAny([['staff', 'edit'], ['staff', 'manage']]);
+    else check('staff', 'delete');
+    return;
+  }
+  if (pathname === '/api/attendance-policy') {
+    if (method === 'GET') checkAny([['attendance', 'view'], ['staff', 'view']]);
+    else checkAny([['attendance', 'delete'], ['settings', 'edit']]);
+    return;
+  }
+  if (pathname === '/api/shifts' || pathname.startsWith('/api/shifts/') || pathname === '/api/holidays' || pathname.startsWith('/api/holidays/')) {
+    if (method === 'GET') checkAny([['attendance', 'view'], ['staff', 'view']]);
+    else check('attendance', 'approve');
+    return;
+  }
+  if (pathname === '/api/attendance/punch') {
+    check('attendance', 'create');
+    return;
+  }
+  if (pathname === '/api/attendance/bulk') {
+    check('attendance', 'edit');
+    return;
+  }
+  if (pathname === '/api/attendance/overtime/approve-bulk' || (pathname.startsWith('/api/attendance/') && pathname.endsWith('/overtime'))) {
+    check('attendance', 'approve');
+    return;
+  }
+  if (pathname === '/api/attendance' || pathname.startsWith('/api/attendance/')) {
+    if (method === 'GET') checkAny([['attendance', 'view'], ['staff', 'view']]);
+    else if (method === 'POST' || method === 'PUT') check('attendance', 'edit');
+    else check('attendance', 'delete');
+    return;
+  }
+  if (pathname === '/api/leaves' || pathname.startsWith('/api/leaves/') || pathname === '/api/regularizations' || pathname.startsWith('/api/regularizations/')) {
+    if (method === 'GET') checkAny([['attendance', 'view'], ['staff', 'view']]);
+    else if (method === 'POST') check('attendance', 'create');
+    else if (method === 'PATCH') check('attendance', 'approve');
+    else check('attendance', 'delete');
+    return;
+  }
+  if (pathname === '/api/gst-filings' || pathname.startsWith('/api/gst-filings/')) {
+    check('gst', crudAction(method));
+    return;
+  }
+  if (pathname === '/api/audit-logs' || pathname.startsWith('/api/audit-logs/')) {
+    check('audit-logs', crudAction(method));
+    return;
+  }
+  if (
+    pathname === '/api/vehicles' ||
+    pathname.startsWith('/api/vehicles/') ||
+    pathname === '/api/vehicle-services' ||
+    pathname.startsWith('/api/vehicle-services/') ||
+    pathname === '/api/vehicle-trips' ||
+    pathname.startsWith('/api/vehicle-trips/') ||
+    pathname === '/api/vehicle-fuel' ||
+    pathname.startsWith('/api/vehicle-fuel/')
+  ) {
+    check('vehicles', crudAction(method));
+    return;
+  }
+  if (pathname === '/api/settings/reset') {
+    check('settings', 'manage');
+    return;
+  }
+  if (pathname.startsWith('/api/settings/')) {
+    check('settings', 'edit');
+  }
+}
+
 export function handleDummyRequest(endpoint: string, options: RequestInit = {}): any {
   const method = (options.method || 'GET').toUpperCase();
   const body = options.body ? JSON.parse(String(options.body)) : {};
@@ -612,12 +1387,20 @@ export function handleDummyRequest(endpoint: string, options: RequestInit = {}):
     if (!user || (user.password && user.password !== body.password)) {
       throw new Error('Invalid email or password (Demo: admin@bizerppro.in / admin123)');
     }
-    logLocalAudit(db, 'LOGIN', 'User', user._id || user.id, { email: user.email });
+    const permissions = resolveEffectivePermissions(user, db.roles);
+    logLocalAudit(db, 'LOGIN', 'User', user._id || user.id, { email: user.email, role: user.role });
     saveDb(db);
     return {
       accessToken: 'dummy_access_token_' + Date.now(),
       refreshToken: 'dummy_refresh_token_' + Date.now(),
-      user: { id: user.id, name: user.name, email: user.email, role: user.role, permissions: user.permissions }
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        useCustomPermissions: Boolean(user.useCustomPermissions),
+        permissions
+      }
     };
   }
 
@@ -625,13 +1408,39 @@ export function handleDummyRequest(endpoint: string, options: RequestInit = {}):
     const email = String(body.email || '').toLowerCase().trim();
     if (db.users.some((u) => u.email.toLowerCase() === email)) throw new Error('User already exists');
     const newId = uid('usr');
+    const safeRole = db.users.length === 0 ? 'Business Owner' : body.role === 'Viewer' || body.role === 'Sales Staff' ? body.role : 'Sales Staff';
+    const roleDef = db.roles.find((r) => r.name === safeRole);
+    const permissions = roleDef ? normalizePermissionList(roleDef.permissions) : getDefaultPermissionsForRole(safeRole);
     db.users.unshift({
       id: newId, _id: newId, name: body.name, email, password: body.password,
-      role: body.role || 'Administrator', permissions: ['ALL'], isActive: true, createdAt: new Date().toISOString()
+      role: safeRole, useCustomPermissions: false, permissions, isActive: true, createdAt: new Date().toISOString()
     });
-    logLocalAudit(db, 'CREATE', 'User', newId, { email });
+    logLocalAudit(db, 'CREATE', 'User', newId, { email, role: safeRole });
     saveDb(db);
     return { message: 'User registered successfully', userId: newId };
+  }
+
+  if (pathname === '/api/settings' && method === 'GET') return db.settings;
+
+  const actor = resolveDummyActor(db);
+
+  if (pathname === '/api/auth/me' && method === 'GET') {
+    if (!actor) throw new Error('Authentication required');
+    const roleDetails = db.roles.find((r) => r.name === actor.role) || DEFAULT_ROLES.find((r) => r.name === actor.role) || null;
+    return {
+      id: actor.id,
+      name: actor.name,
+      email: actor.email,
+      role: actor.role,
+      useCustomPermissions: Boolean(actor.useCustomPermissions),
+      permissions: actor.permissions,
+      roleDetails
+    };
+  }
+
+  // Enforce RBAC across all protected offline routes (skip /api/seed when DB empty or unauthenticated demo reset disabled)
+  if (!(pathname === '/api/seed' && !actor && db.users.length === 0)) {
+    assertDummyPermission(actor, pathname, method, body);
   }
 
   if (pathname === '/api/seed' && method === 'POST') {
@@ -639,97 +1448,403 @@ export function handleDummyRequest(endpoint: string, options: RequestInit = {}):
     return { message: 'Full dummy database loaded across all modules!' };
   }
 
-  // Search
+  // Search (scoped strictly by signed-in role permissions)
   if (pathname === '/api/search' && method === 'GET') {
     const q = (params.get('q') || '').trim().toLowerCase();
     if (!q) return [];
     const results: SearchResultItem[] = [
-      ...db.sales.filter((s) => `${s.invoiceNumber} ${s.customerName}`.toLowerCase().includes(q)).slice(0, 4)
-        .map((s) => ({ id: s._id, title: s.invoiceNumber, subtitle: `${s.customerName} • ₹${s.grandTotal.toLocaleString('en-IN')}`, module: 'sales', badge: 'Sale' })),
-      ...db.purchases.filter((p) => `${p.purchaseInvoiceNumber} ${p.supplierName}`.toLowerCase().includes(q)).slice(0, 4)
-        .map((p) => ({ id: p._id, title: p.purchaseInvoiceNumber, subtitle: `${p.supplierName} • ₹${p.grandTotal.toLocaleString('en-IN')}`, module: 'purchases', badge: 'Purchase' })),
-      ...db.customers.filter((c) => `${c.name} ${c.phone} ${c.city || ''}`.toLowerCase().includes(q)).slice(0, 4)
-        .map((c) => ({ id: c._id, title: c.name, subtitle: `${c.phone} • ${c.customerType}`, module: 'customers', badge: 'Customer' })),
-      ...db.suppliers.filter((s) => `${s.name} ${s.phone}`.toLowerCase().includes(q)).slice(0, 4)
-        .map((s) => ({ id: s._id, title: s.name, subtitle: `${s.phone} • ${s.state || 'India'}`, module: 'suppliers', badge: 'Supplier' })),
-      ...db.products.filter((p) => `${p.name} ${p.code} ${p.category}`.toLowerCase().includes(q)).slice(0, 4)
-        .map((p) => ({ id: p._id, title: p.name, subtitle: `${p.code} • Stock: ${p.currentStock} ${p.unit}`, module: 'products', badge: 'Product' })),
-      ...db.services.filter((s) => `${s.name} ${s.code}`.toLowerCase().includes(q)).slice(0, 3)
-        .map((s) => ({ id: s._id, title: s.name, subtitle: `${s.code} • ₹${s.price}`, module: 'services', badge: 'Service' })),
-      ...db.employees.filter((e) => `${e.name} ${e.designation}`.toLowerCase().includes(q)).slice(0, 3)
-        .map((e) => ({ id: e._id, title: e.name, subtitle: `${e.designation} • ${e.phone}`, module: 'staff', badge: 'Staff' }))
+      ...(hasPermission(actor, 'sales', 'view')
+        ? db.sales.filter((s) => `${s.invoiceNumber} ${s.customerName}`.toLowerCase().includes(q)).slice(0, 4)
+            .map((s) => ({ id: s._id, title: s.invoiceNumber, subtitle: `${s.customerName} • ₹${s.grandTotal.toLocaleString('en-IN')}`, module: 'sales', badge: 'Sale' }))
+        : []),
+      ...(hasPermission(actor, 'purchases', 'view')
+        ? db.purchases.filter((p) => `${p.purchaseInvoiceNumber} ${p.supplierName}`.toLowerCase().includes(q)).slice(0, 4)
+            .map((p) => ({ id: p._id, title: p.purchaseInvoiceNumber, subtitle: `${p.supplierName} • ₹${p.grandTotal.toLocaleString('en-IN')}`, module: 'purchases', badge: 'Purchase' }))
+        : []),
+      ...(hasPermission(actor, 'customers', 'view')
+        ? db.customers.filter((c) => `${c.name} ${c.phone} ${c.city || ''}`.toLowerCase().includes(q)).slice(0, 4)
+            .map((c) => ({ id: c._id, title: c.name, subtitle: `${c.phone} • ${c.customerType}`, module: 'customers', badge: 'Customer' }))
+        : []),
+      ...(hasPermission(actor, 'suppliers', 'view')
+        ? db.suppliers.filter((s) => `${s.name} ${s.phone}`.toLowerCase().includes(q)).slice(0, 4)
+            .map((s) => ({ id: s._id, title: s.name, subtitle: `${s.phone} • ${s.state || 'India'}`, module: 'suppliers', badge: 'Supplier' }))
+        : []),
+      ...(hasPermission(actor, 'products', 'view')
+        ? db.products.filter((p) => `${p.name} ${p.code} ${p.category}`.toLowerCase().includes(q)).slice(0, 4)
+            .map((p) => ({ id: p._id, title: p.name, subtitle: `${p.code} • Stock: ${p.currentStock} ${p.unit}`, module: 'products', badge: 'Product' }))
+        : []),
+      ...(hasPermission(actor, 'services', 'view')
+        ? db.services.filter((s) => `${s.name} ${s.code}`.toLowerCase().includes(q)).slice(0, 3)
+            .map((s) => ({ id: s._id, title: s.name, subtitle: `${s.code} • ₹${s.price}`, module: 'services', badge: 'Service' }))
+        : []),
+      ...(hasPermission(actor, 'staff', 'view')
+        ? db.employees.filter((e) => `${e.name} ${e.designation}`.toLowerCase().includes(q)).slice(0, 3)
+            .map((e) => ({ id: e._id, title: e.name, subtitle: `${e.designation} • ${e.phone}`, module: 'staff', badge: 'Staff' }))
+        : [])
     ];
     return results;
   }
 
-  // Dashboard Stats
+  // Dashboard Stats (Role-Scoped)
   if (pathname === '/api/dashboard/stats' && method === 'GET') {
-    const totalSales = db.sales.reduce((s, x) => s + x.grandTotal, 0);
-    const totalPurchases = db.purchases.reduce((s, x) => s + x.grandTotal, 0);
-    const totalExpenses = db.expenses.reduce((s, x) => s + x.amount, 0);
-    const totalIncomes = db.incomes.reduce((s, x) => s + x.amount, 0);
-    const lowStockList = db.products.filter((p) => p.currentStock <= p.minimumStock);
+    const canSales = hasPermission(actor, 'sales', 'view');
+    const canPurchases = hasPermission(actor, 'purchases', 'view');
+    const canFinance = hasPermission(actor, 'reports', 'view');
+    const canExpenses = hasPermission(actor, 'expenses', 'view');
+    const canAccounts = hasPermission(actor, 'accounts', 'view');
+    const canCustomers = hasPermission(actor, 'customers', 'view');
+    const canSuppliers = hasPermission(actor, 'suppliers', 'view');
+    const canProducts = hasAnyPermission(actor, [['products', 'view'], ['inventory', 'view']]);
+    const canFleet = hasPermission(actor, 'vehicles', 'view');
+    const canTeamAtt = hasAnyPermission(actor, [['attendance', 'edit'], ['attendance', 'approve'], ['attendance', 'delete'], ['staff', 'view']]);
+    const canStaffView = hasPermission(actor, 'staff', 'view');
+
+    const totalSales = canSales || canFinance ? db.sales.reduce((s, x) => s + x.grandTotal, 0) : 0;
+    const totalPurchases = canPurchases || canFinance ? db.purchases.reduce((s, x) => s + x.grandTotal, 0) : 0;
+    const totalExpenses = canFinance || canExpenses ? db.expenses.reduce((s, x) => s + x.amount, 0) : 0;
+    const totalIncomes = canFinance ? db.incomes.reduce((s, x) => s + x.amount, 0) : 0;
+    const lowStockList = canProducts ? db.products.filter((p) => p.currentStock <= p.minimumStock) : [];
     const monthlyMap = new Map<string, { _id: string; totalSales: number; count: number }>();
-    for (const s of db.sales) {
-      const key = new Date(s.invoiceDate).toISOString().slice(0, 7);
-      const cur = monthlyMap.get(key) || { _id: key, totalSales: 0, count: 0 };
-      cur.totalSales += s.grandTotal;
-      cur.count += 1;
-      monthlyMap.set(key, cur);
+    if (canSales) {
+      for (const s of db.sales) {
+        const key = new Date(s.invoiceDate).toISOString().slice(0, 7);
+        const cur = monthlyMap.get(key) || { _id: key, totalSales: 0, count: 0 };
+        cur.totalSales += s.grandTotal;
+        cur.count += 1;
+        monthlyMap.set(key, cur);
+      }
     }
     const monthlySales = Array.from(monthlyMap.values()).sort((a, b) => a._id.localeCompare(b._id)).slice(-6);
+    const todayStr = toLocalDateIso();
+    const activeEmpsCount = canTeamAtt ? db.employees.filter((e) => e.status === 'Active').length : 0;
+    const todayRecs = canTeamAtt ? (db.attendance || []).filter((a) => a.date === todayStr) : [];
+    const attCounts = {
+      present: todayRecs.filter((a) => a.status === 'Present').length,
+      late: todayRecs.filter((a) => a.status === 'Late').length,
+      wfh: todayRecs.filter((a) => a.status === 'WFH').length,
+      halfDay: todayRecs.filter((a) => a.status === 'Half Day').length,
+      onLeave: todayRecs.filter((a) => a.status === 'On Leave').length,
+      absent: todayRecs.filter((a) => a.status === 'Absent').length,
+      onDuty: todayRecs.filter((a) => a.status === 'On Duty').length,
+      holiday: todayRecs.filter((a) => a.status === 'Holiday').length,
+      weekOff: todayRecs.filter((a) => a.status === 'Week Off').length
+    };
+    const inToday = attCounts.present + attCounts.late + attCounts.wfh + attCounts.onDuty + attCounts.halfDay * 0.5;
     const stats: DashboardStats = {
       totalSales,
       totalPurchases,
-      totalRevenue: totalSales + totalIncomes,
+      totalRevenue: canFinance || canSales ? totalSales + totalIncomes : 0,
       totalExpenses,
-      grossProfit: totalSales - totalPurchases,
-      netProfit: totalSales - totalPurchases + totalIncomes - totalExpenses,
-      totalCustomers: db.customers.length,
-      totalSuppliers: db.suppliers.length,
-      totalProducts: db.products.length,
+      grossProfit: canFinance ? totalSales - totalPurchases : 0,
+      netProfit: canFinance ? totalSales - totalPurchases + totalIncomes - totalExpenses : 0,
+      totalCustomers: canCustomers ? db.customers.length : 0,
+      totalSuppliers: canSuppliers ? db.suppliers.length : 0,
+      totalProducts: canProducts ? db.products.length : 0,
       lowStockProducts: lowStockList.length,
       lowStockList,
-      unpaidSalesCount: db.sales.filter((s) => s.paymentStatus !== 'Paid').length,
-      pendingSalariesCount: db.salaries.filter((s) => s.status === 'Pending').length,
-      customerOutstanding: db.customers.reduce((s, c) => s + (c.currentBalance || 0), 0),
-      supplierOutstanding: db.suppliers.reduce((s, c) => s + (c.currentBalance || 0), 0),
-      cashInHand: db.accounts.filter((a) => a.accountType === 'Cash').reduce((s, a) => s + a.balance, 0),
-      bankBalance: db.accounts.filter((a) => a.accountType === 'Bank').reduce((s, a) => s + a.balance, 0),
-      onlinePaymentBalance: db.accounts.filter((a) => a.accountType === 'UPI' || a.accountType === 'Online').reduce((s, a) => s + a.balance, 0),
-      recentSales: db.sales.slice(0, 6),
-      recentPurchases: db.purchases.slice(0, 6),
+      unpaidSalesCount: canSales ? db.sales.filter((s) => s.paymentStatus !== 'Paid').length : 0,
+      pendingSalariesCount: canStaffView ? db.salaries.filter((s) => s.status === 'Pending').length : 0,
+      pendingLeavesCount: canTeamAtt ? (db.leaves || []).filter((l) => l.status === 'Pending').length : 0,
+      pendingRegularizationsCount: canTeamAtt ? (db.regularizations || []).filter((r) => r.status === 'Pending').length : 0,
+      attendanceToday: canTeamAtt
+        ? {
+            date: todayStr,
+            totalActive: activeEmpsCount,
+            ...attCounts,
+            unmarked: Math.max(0, activeEmpsCount - todayRecs.length),
+            attendanceRate: activeEmpsCount > 0 ? Math.round((inToday / activeEmpsCount) * 1000) / 10 : 0
+          }
+        : undefined,
+      fleetSummary: canFleet
+        ? {
+            totalVehicles: (db.vehicles || []).length,
+            active: (db.vehicles || []).filter((v) => v.status === 'Active').length,
+            onTrip: (db.vehicles || []).filter((v) => v.status === 'On Trip').length,
+            maintenance: (db.vehicles || []).filter((v) => v.status === 'Under Maintenance').length,
+            activeTrips: (db.vehicleTrips || []).filter((t) => t.status === 'In Transit' || t.status === 'Scheduled').length,
+            openServices: (db.vehicleServices || []).filter((s) => s.status !== 'Completed').length
+          }
+        : undefined,
+      customerOutstanding: canSales || canCustomers || canFinance ? db.customers.reduce((s, c) => s + (c.currentBalance || 0), 0) : 0,
+      supplierOutstanding: canPurchases || canSuppliers || canFinance ? db.suppliers.reduce((s, c) => s + (c.currentBalance || 0), 0) : 0,
+      cashInHand: canAccounts ? db.accounts.filter((a) => a.accountType === 'Cash').reduce((s, a) => s + a.balance, 0) : 0,
+      bankBalance: canAccounts ? db.accounts.filter((a) => a.accountType === 'Bank').reduce((s, a) => s + a.balance, 0) : 0,
+      onlinePaymentBalance: canAccounts ? db.accounts.filter((a) => a.accountType === 'UPI' || a.accountType === 'Online').reduce((s, a) => s + a.balance, 0) : 0,
+      recentSales: canSales ? db.sales.slice(0, 6) : [],
+      recentPurchases: canPurchases ? db.purchases.slice(0, 6) : [],
       monthlySales
     };
     return stats;
   }
 
+  // Roles & Permissions CRUD
+  if (pathname === '/api/roles/catalog' && method === 'GET') return PERMISSION_MODULES;
+  if (pathname === '/api/roles/reset' && method === 'POST') {
+    for (const def of DEFAULT_ROLES) {
+      const idx = db.roles.findIndex((r) => r.name === def.name);
+      const updatedRole: RoleDefinition = { ...def, permissions: [...def.permissions], updatedAt: new Date().toISOString() };
+      if (idx !== -1) db.roles[idx] = updatedRole;
+      else db.roles.push(updatedRole);
+      db.users = db.users.map((u) =>
+        u.role === def.name && !u.useCustomPermissions ? { ...u, permissions: [...def.permissions] } : u
+      );
+    }
+    logLocalAudit(db, 'UPDATE', 'Role', 'SYSTEM_RESET', { message: 'Restored default permissions on system roles' });
+    saveDb(db);
+    return [...db.roles].sort((a, b) => b.level - a.level || a.name.localeCompare(b.name));
+  }
+  if (pathname === '/api/roles') {
+    if (method === 'GET') {
+      return [...db.roles]
+        .sort((a, b) => b.level - a.level || a.name.localeCompare(b.name))
+        .map((r) => ({ ...r, userCount: db.users.filter((u) => u.role === r.name).length }));
+    }
+    if (method === 'POST') {
+      const name = String(body.name || '').trim();
+      if (!name) throw new Error('Role name is required');
+      if (db.roles.some((r) => r.name.toLowerCase() === name.toLowerCase())) {
+        throw new Error(`Role "${name}" already exists`);
+      }
+      const id = uid('role');
+      const role: RoleDefinition = {
+        _id: id,
+        id,
+        name,
+        description: String(body.description || '').trim(),
+        color: body.color || 'indigo',
+        level: Number(body.level ?? 45),
+        isSystem: false,
+        permissions: normalizePermissionList(body.permissions),
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+      db.roles.push(role);
+      logLocalAudit(db, 'CREATE', 'Role', id, { name: role.name });
+      saveDb(db);
+      return { ...role, userCount: 0 };
+    }
+  }
+  if (pathname.startsWith('/api/roles/')) {
+    const id = pathname.split('/').pop()!;
+    const idx = db.roles.findIndex((r) => (r._id || r.id) === id);
+    if (idx === -1) throw new Error('Role not found');
+    const target = db.roles[idx];
+    if (method === 'PUT') {
+      const oldName = target.name;
+      const isOwnerRole = oldName === 'Business Owner';
+      if (isOwnerRole && body.name && body.name.trim() !== 'Business Owner') {
+        throw new Error('Cannot rename the Business Owner role');
+      }
+      const nextName = !isOwnerRole && !target.isSystem && body.name ? String(body.name).trim() : oldName;
+      if (nextName !== oldName && db.roles.some((r, i) => i !== idx && r.name.toLowerCase() === nextName.toLowerCase())) {
+        throw new Error(`Role "${nextName}" already exists`);
+      }
+      const nextPermissions = isOwnerRole
+        ? ['ALL']
+        : body.permissions !== undefined
+        ? normalizePermissionList(body.permissions)
+        : target.permissions;
+      db.roles[idx] = {
+        ...target,
+        name: nextName,
+        description: body.description !== undefined ? String(body.description).trim() : target.description,
+        color: body.color ?? target.color,
+        level: body.level !== undefined ? Number(body.level) : target.level,
+        permissions: nextPermissions,
+        updatedAt: new Date().toISOString()
+      };
+      db.users = db.users.map((u) => {
+        if (u.role === oldName) {
+          return {
+            ...u,
+            role: nextName,
+            permissions: u.useCustomPermissions ? u.permissions : nextPermissions
+          };
+        }
+        return u;
+      });
+      logLocalAudit(db, 'UPDATE', 'Role', id, { name: nextName, permissionCount: nextPermissions.length });
+      saveDb(db);
+      return { ...db.roles[idx], userCount: db.users.filter((u) => u.role === nextName).length };
+    }
+    if (method === 'DELETE') {
+      if (target.isSystem || target.name === 'Business Owner') {
+        throw new Error('Built-in system roles cannot be deleted');
+      }
+      const count = db.users.filter((u) => u.role === target.name).length;
+      if (count > 0) {
+        throw new Error(`Cannot delete role "${target.name}": ${count} user(s) still assigned to it`);
+      }
+      db.roles.splice(idx, 1);
+      logLocalAudit(db, 'DELETE', 'Role', id, { name: target.name });
+      saveDb(db);
+      return { message: 'Custom role deleted' };
+    }
+  }
+
   // Users
   if (pathname === '/api/users') {
-    if (method === 'GET') return db.users.map(({ password: _p, ...u }) => u);
+    if (method === 'GET') {
+      return db.users.map(({ password: _p, ...u }) => ({
+        ...u,
+        permissions: resolveEffectivePermissions(u, db.roles)
+      }));
+    }
     if (method === 'POST') {
+      const targetRole = String(body.role || 'Sales Staff').trim();
+      if (targetRole === 'Business Owner' && actor?.role !== 'Business Owner') {
+        throw new Error('Only a Business Owner can create another Business Owner account');
+      }
+      const email = String(body.email || '').toLowerCase().trim();
+      if (db.users.some((x) => x.email.toLowerCase() === email)) {
+        throw new Error('Email already in use');
+      }
       const id = uid('usr');
-      const u = { id, _id: id, name: body.name, email: body.email, password: body.password || 'user123', role: body.role || 'Staff', permissions: ['ALL'], isActive: body.isActive !== false, createdAt: new Date().toISOString() };
+      const roleDef = db.roles.find((r) => r.name === targetRole);
+      const rolePerms = roleDef ? normalizePermissionList(roleDef.permissions) : getDefaultPermissionsForRole(targetRole);
+      const canOverride = Boolean(body.useCustomPermissions) && hasPermission(actor, 'team-users', 'manage') && targetRole !== 'Business Owner';
+      const permissions = targetRole === 'Business Owner' ? ['ALL'] : canOverride ? normalizePermissionList(body.permissions) : rolePerms;
+      const u = {
+        id,
+        _id: id,
+        name: body.name,
+        email,
+        password: body.password || 'user123',
+        role: targetRole,
+        useCustomPermissions: canOverride,
+        permissions,
+        isActive: body.isActive !== false,
+        createdAt: new Date().toISOString()
+      };
       db.users.unshift(u);
       logLocalAudit(db, 'CREATE', 'User', id, { name: u.name, role: u.role });
       saveDb(db);
-      return u;
+      const { password: _pw, ...safeUser } = u;
+      return safeUser;
     }
   }
   if (pathname.startsWith('/api/users/')) {
     const id = pathname.split('/').pop()!;
+    const existingIdx = db.users.findIndex((u) => (u._id || u.id) === id);
+    if (existingIdx === -1) throw new Error('User not found');
+    const existing = db.users[existingIdx];
     if (method === 'PUT') {
-      db.users = db.users.map((u) => ((u._id || u.id) === id ? { ...u, ...body, password: body.password || u.password } : u));
-      logLocalAudit(db, 'UPDATE', 'User', id, { role: body.role });
+      const nextRole = body.role !== undefined ? String(body.role).trim() : existing.role;
+      if ((existing.role === 'Business Owner' || nextRole === 'Business Owner') && actor?.role !== 'Business Owner') {
+        throw new Error('Only a Business Owner can modify or assign the Business Owner role');
+      }
+      if ((actor?._id || actor?.id) === id && body.isActive === false) {
+        throw new Error('You cannot deactivate your own currently signed-in account');
+      }
+      if (existing.role === 'Business Owner' && (nextRole !== 'Business Owner' || body.isActive === false)) {
+        const activeOwners = db.users.filter((u) => u.role === 'Business Owner' && u.isActive !== false && (u._id || u.id) !== id);
+        if (activeOwners.length === 0) throw new Error('At least one active Business Owner account must remain');
+      }
+      const roleDef = db.roles.find((r) => r.name === nextRole);
+      const rolePerms = roleDef ? normalizePermissionList(roleDef.permissions) : getDefaultPermissionsForRole(nextRole);
+      let nextCustom = Boolean(existing.useCustomPermissions);
+      let nextPerms = existing.permissions;
+      if (nextRole === 'Business Owner') {
+        nextCustom = false;
+        nextPerms = ['ALL'];
+      } else if (body.useCustomPermissions !== undefined || body.permissions !== undefined) {
+        if (!hasPermission(actor, 'team-users', 'manage')) {
+          throw new Error('Managing custom per-user permissions requires Team Manage Role permission');
+        }
+        nextCustom = Boolean(body.useCustomPermissions ?? existing.useCustomPermissions);
+        nextPerms = nextCustom ? normalizePermissionList(body.permissions ?? existing.permissions) : rolePerms;
+      } else if (body.role !== undefined && !existing.useCustomPermissions) {
+        nextPerms = rolePerms;
+      }
+      const updatedUser = {
+        ...existing,
+        ...body,
+        role: nextRole,
+        useCustomPermissions: nextCustom,
+        permissions: nextPerms,
+        password: body.password && body.password.trim() ? body.password : existing.password
+      };
+      db.users[existingIdx] = updatedUser;
+      logLocalAudit(db, 'UPDATE', 'User', id, { name: updatedUser.name, role: updatedUser.role, isActive: updatedUser.isActive });
       saveDb(db);
-      return db.users.find((u) => (u._id || u.id) === id);
+      const { password: _pw, ...safeUser } = updatedUser;
+      return { ...safeUser, permissions: resolveEffectivePermissions(safeUser, db.roles) };
     }
     if (method === 'DELETE') {
+      if ((actor?._id || actor?.id) === id) throw new Error('You cannot delete the currently signed-in account');
+      if (existing.role === 'Business Owner') {
+        if (actor?.role !== 'Business Owner') throw new Error('Only a Business Owner can remove a Business Owner account');
+        const otherOwners = db.users.filter((u) => u.role === 'Business Owner' && u.isActive !== false && (u._id || u.id) !== id);
+        if (otherOwners.length === 0) throw new Error('Cannot delete the last active Business Owner account');
+      }
       db.users = db.users.filter((u) => (u._id || u.id) !== id);
       logLocalAudit(db, 'DELETE', 'User', id);
       saveDb(db);
       return { message: 'User deleted' };
     }
+  }
+
+  const isTeamAttendanceScope = hasAnyPermission(actor, [
+    ['attendance', 'edit'],
+    ['attendance', 'approve'],
+    ['attendance', 'delete'],
+    ['staff', 'view']
+  ]);
+
+  const resolveSelfDummyEmployee = (autoCreate = false): Employee | undefined => {
+    if (!actor) return undefined;
+    let emp = db.employees.find(
+      (e) =>
+        (e.email && actor.email && e.email.toLowerCase() === actor.email.toLowerCase()) ||
+        (e.name && actor.name && e.name.toLowerCase() === actor.name.toLowerCase())
+    );
+    if (!emp && autoCreate) {
+      const defShift = db.shifts.find((s) => s.isDefault) || db.shifts[0];
+      emp = {
+        _id: uid('emp'),
+        employeeCode: `EMP-${String(db.employees.length + 1).padStart(3, '0')}`,
+        name: actor.name,
+        phone: '0000000000',
+        email: actor.email,
+        department: 'Operations',
+        designation: actor.role || 'Staff Member',
+        salary: 0,
+        shiftId: defShift?._id,
+        shiftName: defShift?.name || 'General Day Shift',
+        workMode: 'On-Site',
+        weeklyOffDays: [0],
+        leaveQuota: { casual: 12, sick: 8, earned: 15 },
+        status: 'Active'
+      };
+      db.employees.push(emp);
+      saveDb(db);
+    }
+    return emp;
+  };
+
+  // Mask employee salaries & scope self-service employees cleanly
+  if (pathname === '/api/employees' && method === 'GET') {
+    if (!isTeamAttendanceScope) {
+      const selfEmp = resolveSelfDummyEmployee(true);
+      return selfEmp ? [{ ...selfEmp, salary: 0 }] : [];
+    }
+    const canViewSalaries = hasAnyPermission(actor, [['staff', 'view'], ['attendance', 'approve']]);
+    return canViewSalaries ? db.employees : db.employees.map((e) => ({ ...e, salary: 0 }));
+  }
+
+  if (pathname.startsWith('/api/employees/') && method === 'PUT' && !hasPermission(actor, 'staff', 'edit')) {
+    const id = pathname.slice('/api/employees/'.length);
+    const idx = db.employees.findIndex((e) => e._id === id);
+    if (idx === -1) throw new Error('Employee not found');
+    const sh = body.shiftId ? db.shifts.find((s) => s._id === body.shiftId) : undefined;
+    db.employees[idx] = {
+      ...db.employees[idx],
+      shiftId: body.shiftId ?? db.employees[idx].shiftId,
+      shiftName: sh?.name ?? body.shiftName ?? db.employees[idx].shiftName,
+      workMode: body.workMode ?? db.employees[idx].workMode
+    };
+    saveDb(db);
+    return db.employees[idx];
   }
 
   // Generic simple collection CRUD helper
@@ -778,7 +1893,20 @@ export function handleDummyRequest(endpoint: string, options: RequestInit = {}):
     simpleCrud('/api/accounts', 'accounts', 'Account', (b) => ({ _id: uid('acc'), ...b, balance: Number(b.balance || 0) })),
     simpleCrud('/api/categories', 'categories', 'Category'),
     simpleCrud('/api/brands', 'brands', 'Brand'),
-    simpleCrud('/api/employees', 'employees', 'Employee'),
+    simpleCrud('/api/employees', 'employees', 'Employee', (b) => {
+      const sh = db.shifts.find((s) => s._id === b.shiftId) || db.shifts.find((s) => s.isDefault);
+      return {
+        _id: uid('emp'),
+        employeeCode: b.employeeCode || `EMP-${String(db.employees.length + 1).padStart(3, '0')}`,
+        department: b.department || 'Operations',
+        shiftId: b.shiftId || sh?._id,
+        shiftName: sh?.name || b.shiftName || 'General Day Shift',
+        workMode: b.workMode || 'On-Site',
+        weeklyOffDays: b.weeklyOffDays || [0],
+        leaveQuota: b.leaveQuota || { casual: 12, sick: 8, earned: 15 },
+        ...b
+      };
+    }),
     simpleCrud('/api/gst-filings', 'gstFilings', 'GstFiling', (b) => ({
       _id: uid('gst'), ...b,
       netPayable: b.netPayable ?? Math.max(0, Number(b.outputTax || 0) - Number(b.inputTaxCredit || 0)),
@@ -838,11 +1966,14 @@ export function handleDummyRequest(endpoint: string, options: RequestInit = {}):
       const total = Math.max(0, Number(body.grandTotal || 0));
       const due = Math.max(0, Number((total - paid).toFixed(2)));
       const invoiceNumber = `${db.settings.invoicePrefix}${String(db.sales.length + 1).padStart(4, '0')}`;
+      const totalTax = Number(body.totalTax || 0);
+      const gstEnabled = body.gstEnabled !== undefined ? Boolean(body.gstEnabled) : totalTax > 0 || db.settings.gstEnabled !== false;
       const sale: Sale = {
         _id: uid('sale'), invoiceNumber, invoiceDate: new Date().toISOString(),
         customerId: body.customerId, customerName: cust?.name || 'Customer', customerGstin: cust?.gstin || '',
         items: body.items || [], subtotal: Number(body.subtotal || 0), totalDiscount: Number(body.totalDiscount || 0),
-        totalTax: Number(body.totalTax || 0), cgstTotal: Number(body.cgstTotal || 0), sgstTotal: Number(body.sgstTotal || 0), igstTotal: 0,
+        totalTax, cgstTotal: Number(body.cgstTotal || 0), sgstTotal: Number(body.sgstTotal || 0), igstTotal: 0,
+        gstEnabled,
         grandTotal: total, amountPaid: paid, balanceDue: due, paymentMethod: body.paymentMethod || 'Cash',
         paymentStatus: due <= 0.01 ? 'Paid' : paid > 0 ? 'Partial' : 'Unpaid', notes: body.notes || '', createdBy: 'Admin', createdAt: new Date().toISOString()
       };
@@ -912,10 +2043,12 @@ export function handleDummyRequest(endpoint: string, options: RequestInit = {}):
       const total = Math.max(0, Number(body.grandTotal || 0));
       const due = Math.max(0, Number((total - paid).toFixed(2)));
       const num = `PUR-2026-${String(db.purchases.length + 1).padStart(4, '0')}`;
+      const totalTax = Number(body.totalTax || 0);
+      const gstEnabled = body.gstEnabled !== undefined ? Boolean(body.gstEnabled) : totalTax > 0 || db.settings.gstEnabled !== false;
       const pur: Purchase = {
         _id: uid('pur'), purchaseInvoiceNumber: num, purchaseDate: new Date().toISOString(),
         supplierId: body.supplierId, supplierName: supp?.name || 'Supplier', supplierBillNumber: body.supplierBillNumber || '',
-        items: body.items || [], subtotal: Number(body.subtotal || 0), totalTax: Number(body.totalTax || 0),
+        items: body.items || [], subtotal: Number(body.subtotal || 0), totalTax, gstEnabled,
         additionalCharges: Number(body.additionalCharges || 0), grandTotal: total, amountPaid: paid, balanceDue: due,
         paymentMethod: body.paymentMethod || 'Cash', paymentStatus: due <= 0.01 ? 'Paid' : paid > 0 ? 'Partial' : 'Unpaid',
         notes: body.notes || '', createdAt: new Date().toISOString()
@@ -1006,9 +2139,17 @@ export function handleDummyRequest(endpoint: string, options: RequestInit = {}):
     }
   }
   if (pathname.startsWith('/api/expenses/')) {
-    const id = pathname.split('/').pop()!;
+    const parts = pathname.split('/').filter(Boolean);
+    const id = parts[2];
+    const sub = parts[3];
     const idx = db.expenses.findIndex((e) => e._id === id);
     if (idx === -1) throw new Error('Expense not found');
+    if (sub === 'status' && method === 'PATCH') {
+      db.expenses[idx] = { ...db.expenses[idx], status: body.status };
+      logLocalAudit(db, 'UPDATE', 'Expense', id, { expenseNumber: db.expenses[idx].expenseNumber, status: body.status });
+      saveDb(db);
+      return db.expenses[idx];
+    }
     if (method === 'PUT') {
       db.expenses[idx] = { ...db.expenses[idx], ...body, amount: Number(body.amount ?? db.expenses[idx].amount) };
       saveDb(db);
@@ -1024,7 +2165,7 @@ export function handleDummyRequest(endpoint: string, options: RequestInit = {}):
   if (pathname === '/api/incomes') {
     if (method === 'GET') return db.incomes;
     if (method === 'POST') {
-      const inc: Income = { _id: uid('inc'), incomeNumber: `INC-${Date.now().toString().slice(-5)}`, date: new Date().toISOString(), createdAt: new Date().toISOString(), ...body, amount: Number(body.amount || 0) };
+      const inc: Income = { _id: uid('inc'), incomeNumber: `INC-${Date.now().toString().slice(-5)}`, date: new Date().toISOString(), status: 'Received', createdAt: new Date().toISOString(), ...body, amount: Number(body.amount || 0) };
       db.incomes.unshift(inc);
       const acc = db.accounts.find((a) => a.name === inc.paymentAccount);
       if (acc) acc.balance += inc.amount;
@@ -1034,9 +2175,17 @@ export function handleDummyRequest(endpoint: string, options: RequestInit = {}):
     }
   }
   if (pathname.startsWith('/api/incomes/')) {
-    const id = pathname.split('/').pop()!;
+    const parts = pathname.split('/').filter(Boolean);
+    const id = parts[2];
+    const sub = parts[3];
     const idx = db.incomes.findIndex((e) => e._id === id);
     if (idx === -1) throw new Error('Income not found');
+    if (sub === 'status' && method === 'PATCH') {
+      db.incomes[idx] = { ...db.incomes[idx], status: body.status };
+      logLocalAudit(db, 'UPDATE', 'Income', id, { incomeNumber: db.incomes[idx].incomeNumber, status: body.status });
+      saveDb(db);
+      return db.incomes[idx];
+    }
     if (method === 'PUT') {
       db.incomes[idx] = { ...db.incomes[idx], ...body, amount: Number(body.amount ?? db.incomes[idx].amount) };
       saveDb(db);
@@ -1127,6 +2276,64 @@ export function handleDummyRequest(endpoint: string, options: RequestInit = {}):
   }
 
   // Salaries
+  if (pathname === '/api/salaries/sync-attendance' && method === 'POST') {
+    const { month, items = [] } = body;
+    const created: Salary[] = [];
+    const updated: Salary[] = [];
+    const skippedPaid: string[] = [];
+    for (const item of items) {
+      const emp = db.employees.find((e) => e._id === item.employeeId);
+      if (!emp) continue;
+      const existingIdx = db.salaries.findIndex((s) => {
+        const sid = typeof s.employeeId === 'object' ? s.employeeId?._id : s.employeeId;
+        return sid === emp._id && s.month === month;
+      });
+      if (existingIdx !== -1 && db.salaries[existingIdx].status === 'Paid' && !item.overwritePaid) {
+        skippedPaid.push(emp.name);
+        continue;
+      }
+      const basicSalary = Number(item.basicSalary ?? emp.salary ?? 0);
+      const overtimePay = Number(item.overtimePay || 0);
+      const allowances = overtimePay + Number(item.extraAllowances || 0);
+      const lopDeduction = Number(item.lopDeduction || 0);
+      const deductions = lopDeduction + Number(item.extraDeductions || 0);
+      const netPayable = Math.max(0, Math.round(basicSalary + allowances - deductions));
+      const payload: Salary = {
+        _id: existingIdx !== -1 ? db.salaries[existingIdx]._id : uid('sal'),
+        employeeId: emp._id,
+        employeeName: emp.name,
+        month,
+        basicSalary,
+        allowances,
+        deductions,
+        netPayable,
+        status: existingIdx !== -1 ? db.salaries[existingIdx].status : 'Pending',
+        workingDays: Number(item.workingDays || 0),
+        presentDays: Number(item.presentDays || 0),
+        paidLeaveDays: Number(item.paidLeaveDays || 0),
+        halfDays: Number(item.halfDays || 0),
+        lateDays: Number(item.lateDays || 0),
+        lopDays: Number(item.lopDays || 0),
+        lopDeduction,
+        overtimeHours: Number(item.overtimeHours || 0),
+        overtimePay,
+        attendanceSynced: true,
+        notes: item.notes || `Auto-synced from ${month} attendance register`,
+        createdAt: existingIdx !== -1 ? db.salaries[existingIdx].createdAt : new Date().toISOString()
+      };
+      if (existingIdx !== -1) {
+        db.salaries[existingIdx] = payload;
+        updated.push(payload);
+      } else {
+        db.salaries.unshift(payload);
+        created.push(payload);
+      }
+    }
+    logLocalAudit(db, 'CREATE', 'Salary', month, { action: 'ATTENDANCE_PAYROLL_SYNC', created: created.length, updated: updated.length });
+    saveDb(db);
+    return { created: created.length, updated: updated.length, skippedPaid, records: [...created, ...updated] };
+  }
+
   if (pathname === '/api/salaries') {
     if (method === 'GET') return db.salaries;
     if (method === 'POST') {
@@ -1135,6 +2342,7 @@ export function handleDummyRequest(endpoint: string, options: RequestInit = {}):
       const allowances = Number(body.allowances || 0);
       const deductions = Number(body.deductions || 0);
       const sal: Salary = {
+        ...body,
         _id: uid('sal'), employeeId: body.employeeId, employeeName: emp?.name || 'Employee',
         month: body.month, basicSalary: basic, allowances, deductions,
         netPayable: basic + allowances - deductions, status: body.status || 'Pending',
@@ -1163,6 +2371,461 @@ export function handleDummyRequest(endpoint: string, options: RequestInit = {}):
       db.salaries.splice(idx, 1);
       saveDb(db);
       return { message: 'Salary deleted' };
+    }
+  }
+
+  // Shifts
+  if (pathname === '/api/shifts') {
+    if (method === 'GET') return db.shifts || [];
+    if (method === 'POST') {
+      if (body.isDefault) db.shifts.forEach((s) => (s.isDefault = false));
+      const sh: WorkShift = { ...body, _id: uid('shf'), createdAt: new Date().toISOString() };
+      db.shifts.push(sh);
+      logLocalAudit(db, 'CREATE', 'WorkShift', sh._id, { name: sh.name, code: sh.code });
+      saveDb(db);
+      return sh;
+    }
+  }
+  if (pathname.startsWith('/api/shifts/')) {
+    const id = pathname.split('/').pop()!;
+    const idx = db.shifts.findIndex((s) => s._id === id);
+    if (idx === -1) throw new Error('Shift not found');
+    if (method === 'PUT') {
+      if (body.isDefault) db.shifts.forEach((s) => (s.isDefault = false));
+      db.shifts[idx] = { ...db.shifts[idx], ...body };
+      db.employees.forEach((e) => { if (e.shiftId === id) e.shiftName = db.shifts[idx].name; });
+      saveDb(db);
+      return db.shifts[idx];
+    }
+    if (method === 'DELETE') {
+      db.shifts.splice(idx, 1);
+      saveDb(db);
+      return { message: 'Shift deleted' };
+    }
+  }
+
+  // Attendance
+  const findShiftLocal = (emp?: Employee, shiftId?: string) =>
+    db.shifts.find((s) => s._id === (shiftId || emp?.shiftId)) || db.shifts.find((s) => s.isDefault) || db.shifts[0];
+
+  if (pathname === '/api/attendance/punch' && method === 'POST') {
+    let { employeeId } = body;
+    const { action, workMode, location, geoCoords, notes, reason } = body;
+    if (!isTeamAttendanceScope) {
+      const selfEmp = resolveSelfDummyEmployee(true);
+      if (!selfEmp) throw new Error('No linked employee profile found');
+      if (employeeId && employeeId !== selfEmp._id) {
+        throw new Error('Staff self-service access only permits punching attendance for your own profile');
+      }
+      employeeId = selfEmp._id;
+    }
+    const date = String(body.date || toLocalDateIso()).slice(0, 10);
+    const time = String(body.time || toCurrentTimeHHMM());
+    const emp = db.employees.find((e) => e._id === employeeId);
+    if (!emp) throw new Error('Employee not found');
+    const shift = findShiftLocal(emp);
+    const policy = db.attendancePolicy || DEFAULT_ATTENDANCE_POLICY;
+    let idx = db.attendance.findIndex((a) => a.employeeId === employeeId && a.date === date);
+    let rec = idx !== -1 ? { ...db.attendance[idx] } : null;
+
+    if (action === 'check_in') {
+      const explicitStatus = workMode === 'Remote' ? 'WFH' : workMode === 'Field' ? 'On Duty' : undefined;
+      const m = computeAttendanceMetrics({ checkIn: time, checkOut: rec?.checkOut, breaks: rec?.breaks, shift, policy, explicitStatus });
+      rec = {
+        _id: rec?._id || uid('att'), employeeId: emp._id, employeeName: emp.name, employeeCode: emp.employeeCode, department: emp.department || 'Operations',
+        date, shiftId: shift?._id, shiftName: shift?.name || 'General Day Shift',
+        status: explicitStatus || m.suggestedStatus, checkIn: time, checkOut: rec?.checkOut, breaks: rec?.breaks || [],
+        totalBreakMinutes: m.totalBreakMinutes, workHours: m.workHours, lateMinutes: m.lateMinutes,
+        earlyLeaveMinutes: m.earlyLeaveMinutes, overtimeHours: m.overtimeHours, overtimeApproved: rec?.overtimeApproved || false,
+        workMode: workMode || 'On-Site', checkInMethod: geoCoords ? 'Geofence' : 'Live Clock',
+        location: location || (workMode === 'Remote' ? 'Remote / WFH' : 'Main Office'), geoCoords, notes: notes || rec?.notes,
+        markedBy: 'Live Clock', updatedAt: new Date().toISOString()
+      };
+    } else if (action === 'break_start') {
+      if (!rec || !rec.checkIn) throw new Error('Employee must check in before starting a break');
+      const breaks = [...(rec.breaks || [])];
+      if (breaks.some((b) => !b.end)) throw new Error('An active break is already running');
+      breaks.push({ start: time, reason: reason || 'Break' });
+      rec = { ...rec, breaks, updatedAt: new Date().toISOString() };
+    } else if (action === 'break_end') {
+      if (!rec || !rec.breaks) throw new Error('No active break found');
+      const breaks = rec.breaks.map((b) => ({ ...b }));
+      const openIdx = breaks.findIndex((b) => !b.end);
+      if (openIdx === -1) throw new Error('No active break found');
+      const s = parseTimeToMinutes(breaks[openIdx].start);
+      const e = parseTimeToMinutes(time);
+      let dur = s !== null && e !== null ? e - s : 0;
+      if (dur < 0) dur += 24 * 60;
+      breaks[openIdx].end = time;
+      breaks[openIdx].durationMinutes = dur;
+      const m = computeAttendanceMetrics({ checkIn: rec.checkIn, checkOut: rec.checkOut, breaks, shift, policy, explicitStatus: rec.status });
+      rec = { ...rec, breaks, totalBreakMinutes: m.totalBreakMinutes, workHours: m.workHours, overtimeHours: m.overtimeHours, updatedAt: new Date().toISOString() };
+    } else if (action === 'check_out') {
+      if (!rec) throw new Error('No check-in found for today');
+      const breaks = (rec.breaks || []).map((b) => {
+        if (!b.end) {
+          const s = parseTimeToMinutes(b.start);
+          const e = parseTimeToMinutes(time);
+          let dur = s !== null && e !== null ? e - s : 0;
+          if (dur < 0) dur += 24 * 60;
+          return { ...b, end: time, durationMinutes: dur };
+        }
+        return b;
+      });
+      const preserve = rec.status === 'WFH' || rec.status === 'On Duty' ? rec.status : undefined;
+      const m = computeAttendanceMetrics({ checkIn: rec.checkIn, checkOut: time, breaks, totalBreakMinutes: breaks.length ? undefined : rec.totalBreakMinutes, shift, policy, explicitStatus: preserve });
+      rec = {
+        ...rec, breaks, checkOut: time, totalBreakMinutes: m.totalBreakMinutes, workHours: m.workHours,
+        lateMinutes: m.lateMinutes, earlyLeaveMinutes: m.earlyLeaveMinutes, overtimeHours: m.overtimeHours,
+        status: preserve || m.suggestedStatus, notes: notes || rec.notes, updatedAt: new Date().toISOString()
+      };
+    } else {
+      throw new Error('Invalid punch action');
+    }
+
+    if (idx !== -1) db.attendance[idx] = rec;
+    else db.attendance.unshift(rec);
+    saveDb(db);
+    return rec;
+  }
+
+  if (pathname === '/api/attendance/bulk' && method === 'POST') {
+    const items = Array.isArray(body.items) ? body.items : [];
+    const results: AttendanceRecord[] = [];
+    const errors: string[] = [];
+    const policy = db.attendancePolicy || DEFAULT_ATTENDANCE_POLICY;
+    for (const item of items) {
+      const emp = db.employees.find(
+        (e) =>
+          (item.employeeId && e._id === item.employeeId) ||
+          (item.employeeCode && (e.employeeCode || '').toLowerCase() === String(item.employeeCode).trim().toLowerCase()) ||
+          (item.employeeName && e.name.toLowerCase() === String(item.employeeName).trim().toLowerCase())
+      );
+      if (!emp) { errors.push(`Employee not found: ${item.employeeCode || item.employeeName || item.employeeId}`); continue; }
+      const date = String(item.date || toLocalDateIso()).slice(0, 10);
+      const shift = findShiftLocal(emp, item.shiftId);
+      const nonWorking = ['Absent', 'On Leave', 'Holiday', 'Week Off'];
+      const checkIn = item.checkIn !== undefined ? item.checkIn : (!nonWorking.includes(item.status) ? shift?.startTime || '09:30' : '');
+      const checkOut = item.checkOut !== undefined ? item.checkOut : (!nonWorking.includes(item.status) ? shift?.endTime || '18:30' : '');
+      const m = checkIn || checkOut
+        ? computeAttendanceMetrics({ checkIn: checkIn || undefined, checkOut: checkOut || undefined, totalBreakMinutes: item.totalBreakMinutes ?? (item.status === 'Half Day' ? 15 : shift?.breakMinutes ?? 60), shift, policy, explicitStatus: item.status })
+        : { totalBreakMinutes: 0, workHours: 0, lateMinutes: 0, earlyLeaveMinutes: 0, overtimeHours: 0, suggestedStatus: item.status || 'Absent' };
+
+      const idx = db.attendance.findIndex((a) => a.employeeId === emp._id && a.date === date);
+      const rec: AttendanceRecord = {
+        _id: idx !== -1 ? db.attendance[idx]._id : uid('att'),
+        employeeId: emp._id, employeeName: emp.name, employeeCode: emp.employeeCode, department: emp.department || 'Operations',
+        date, shiftId: shift?._id, shiftName: shift?.name || 'General Day Shift',
+        status: item.status || m.suggestedStatus, checkIn: checkIn || undefined, checkOut: checkOut || undefined,
+        totalBreakMinutes: m.totalBreakMinutes, workHours: m.workHours, lateMinutes: m.lateMinutes,
+        earlyLeaveMinutes: m.earlyLeaveMinutes, overtimeHours: m.overtimeHours, overtimeApproved: false,
+        workMode: item.workMode || (item.status === 'WFH' ? 'Remote' : item.status === 'On Duty' ? 'Field' : 'On-Site'),
+        checkInMethod: item.checkInMethod || 'Bulk Import', location: item.location || 'Main Office', notes: item.notes,
+        markedBy: 'Bulk Action', updatedAt: new Date().toISOString()
+      };
+      if (idx !== -1) db.attendance[idx] = rec;
+      else db.attendance.unshift(rec);
+      results.push(rec);
+    }
+    saveDb(db);
+    return { saved: results.length, errors, records: results };
+  }
+
+  if (pathname === '/api/attendance/overtime/approve-bulk' && method === 'POST') {
+    let count = 0;
+    db.attendance.forEach((a) => {
+      if (a.overtimeHours > 0 && (!body.month || a.date.startsWith(body.month))) {
+        a.overtimeApproved = Boolean(body.approved);
+        count++;
+      }
+    });
+    saveDb(db);
+    return { updated: count };
+  }
+
+  if (pathname === '/api/attendance') {
+    if (method === 'GET') {
+      let list = [...(db.attendance || [])];
+      if (!isTeamAttendanceScope) {
+        const selfEmp = resolveSelfDummyEmployee(true);
+        list = selfEmp ? list.filter((a) => a.employeeId === selfEmp._id) : [];
+      } else {
+        const empQ = params.get('employeeId');
+        if (empQ) list = list.filter((a) => a.employeeId === empQ);
+      }
+      const dateQ = params.get('date');
+      const monthQ = params.get('month');
+      const statusQ = params.get('status');
+      const deptQ = params.get('department');
+      if (dateQ) list = list.filter((a) => a.date === dateQ);
+      else if (monthQ) list = list.filter((a) => a.date.startsWith(monthQ));
+      if (statusQ && statusQ !== 'ALL') list = list.filter((a) => a.status === statusQ);
+      if (deptQ && deptQ !== 'ALL') list = list.filter((a) => a.department === deptQ);
+      return list.sort((a, b) => b.date.localeCompare(a.date));
+    }
+    if (method === 'POST') {
+      const emp = db.employees.find((e) => e._id === body.employeeId);
+      if (!emp) throw new Error('Employee not found');
+      const date = String(body.date).slice(0, 10);
+      const shift = findShiftLocal(emp, body.shiftId);
+      const policy = db.attendancePolicy || DEFAULT_ATTENDANCE_POLICY;
+      const nonWorking = ['Absent', 'On Leave', 'Holiday', 'Week Off'];
+      const m = body.status && nonWorking.includes(body.status) && !body.checkIn
+        ? { totalBreakMinutes: 0, workHours: 0, lateMinutes: 0, earlyLeaveMinutes: 0, overtimeHours: 0, suggestedStatus: body.status }
+        : computeAttendanceMetrics({ checkIn: body.checkIn, checkOut: body.checkOut, breaks: body.breaks, totalBreakMinutes: body.totalBreakMinutes, shift, policy, explicitStatus: body.status });
+      const idx = db.attendance.findIndex((a) => a.employeeId === emp._id && a.date === date);
+      const rec: AttendanceRecord = {
+        _id: idx !== -1 ? db.attendance[idx]._id : uid('att'),
+        employeeId: emp._id, employeeName: emp.name, employeeCode: emp.employeeCode, department: emp.department || 'Operations',
+        date, shiftId: shift?._id, shiftName: shift?.name || 'General Day Shift',
+        status: body.status || m.suggestedStatus, checkIn: body.checkIn || undefined, checkOut: body.checkOut || undefined,
+        breaks: body.breaks, totalBreakMinutes: m.totalBreakMinutes, workHours: m.workHours, lateMinutes: m.lateMinutes,
+        earlyLeaveMinutes: m.earlyLeaveMinutes, overtimeHours: m.overtimeHours, overtimeApproved: body.overtimeApproved ?? false,
+        workMode: body.workMode || (body.status === 'WFH' ? 'Remote' : body.status === 'On Duty' ? 'Field' : 'On-Site'),
+        checkInMethod: body.checkInMethod || 'Manual', location: body.location, geoCoords: body.geoCoords,
+        notes: body.notes, regularized: Boolean(body.regularized), regularizationReason: body.regularizationReason,
+        markedBy: body.markedBy || 'Admin', updatedAt: new Date().toISOString()
+      };
+      if (idx !== -1) db.attendance[idx] = rec;
+      else db.attendance.unshift(rec);
+      saveDb(db);
+      return rec;
+    }
+  }
+  if (pathname.startsWith('/api/attendance/')) {
+    const parts = pathname.split('/').filter(Boolean);
+    const id = parts[2];
+    const sub = parts[3];
+    const idx = db.attendance.findIndex((a) => a._id === id);
+    if (idx === -1) throw new Error('Attendance record not found');
+    if (sub === 'overtime' && method === 'PATCH') {
+      db.attendance[idx] = { ...db.attendance[idx], overtimeApproved: Boolean(body.overtimeApproved), updatedAt: new Date().toISOString() };
+      saveDb(db);
+      return db.attendance[idx];
+    }
+    if (method === 'PUT') {
+      const cur = db.attendance[idx];
+      const emp = db.employees.find((e) => e._id === cur.employeeId);
+      const shift = findShiftLocal(emp, body.shiftId || cur.shiftId);
+      const policy = db.attendancePolicy || DEFAULT_ATTENDANCE_POLICY;
+      const checkIn = body.checkIn !== undefined ? body.checkIn : cur.checkIn;
+      const checkOut = body.checkOut !== undefined ? body.checkOut : cur.checkOut;
+      const status = body.status ?? cur.status;
+      const nonWorking = ['Absent', 'On Leave', 'Holiday', 'Week Off'];
+      const m = nonWorking.includes(status) && !checkIn
+        ? { totalBreakMinutes: 0, workHours: 0, lateMinutes: 0, earlyLeaveMinutes: 0, overtimeHours: 0, suggestedStatus: status }
+        : computeAttendanceMetrics({ checkIn, checkOut, breaks: body.breaks ?? cur.breaks, totalBreakMinutes: body.totalBreakMinutes ?? cur.totalBreakMinutes, shift, policy, explicitStatus: status });
+      db.attendance[idx] = {
+        ...cur, ...body, shiftId: shift?._id, shiftName: shift?.name || cur.shiftName, status,
+        checkIn: checkIn || undefined, checkOut: checkOut || undefined,
+        totalBreakMinutes: m.totalBreakMinutes, workHours: m.workHours, lateMinutes: m.lateMinutes,
+        earlyLeaveMinutes: m.earlyLeaveMinutes, overtimeHours: m.overtimeHours, updatedAt: new Date().toISOString()
+      };
+      saveDb(db);
+      return db.attendance[idx];
+    }
+    if (method === 'DELETE') {
+      db.attendance.splice(idx, 1);
+      saveDb(db);
+      return { message: 'Attendance deleted' };
+    }
+  }
+
+  // Leaves
+  if (pathname === '/api/leaves') {
+    if (method === 'GET') {
+      const list = db.leaves || [];
+      if (!isTeamAttendanceScope) {
+        const selfEmp = resolveSelfDummyEmployee(true);
+        return selfEmp ? list.filter((l) => l.employeeId === selfEmp._id) : [];
+      }
+      return list;
+    }
+    if (method === 'POST') {
+      let targetEmpId = body.employeeId;
+      if (!isTeamAttendanceScope) {
+        const selfEmp = resolveSelfDummyEmployee(true);
+        if (!selfEmp) throw new Error('No linked employee profile found');
+        if (targetEmpId && targetEmpId !== selfEmp._id) {
+          throw new Error('Staff self-service can only apply leave for your own profile');
+        }
+        targetEmpId = selfEmp._id;
+      }
+      const emp = db.employees.find((e) => e._id === targetEmpId);
+      if (!emp) throw new Error('Employee not found');
+      const lv: LeaveRequest = {
+        ...body, _id: uid('lv'), employeeId: emp._id, employeeName: emp.name, department: emp.department || 'Operations',
+        days: Number(body.days || 1), status: body.status || 'Pending', appliedOn: new Date().toISOString()
+      };
+      db.leaves.unshift(lv);
+      saveDb(db);
+      return lv;
+    }
+  }
+  if (pathname.startsWith('/api/leaves/')) {
+    const parts = pathname.split('/').filter(Boolean);
+    const id = parts[2];
+    const sub = parts[3];
+    const idx = db.leaves.findIndex((l) => l._id === id);
+    if (idx === -1) throw new Error('Leave request not found');
+    if (sub === 'status' && method === 'PATCH') {
+      const lv = { ...db.leaves[idx], status: body.status, reviewerNote: body.reviewerNote, reviewedBy: 'Super Admin', reviewedAt: new Date().toISOString() };
+      db.leaves[idx] = lv;
+      if (body.status === 'Approved') {
+        const emp = db.employees.find((e) => e._id === lv.employeeId);
+        const shift = findShiftLocal(emp);
+        const holSet = new Set(db.holidays.map((h) => h.date));
+        const weeklyOffs = emp?.weeklyOffDays?.length ? emp.weeklyOffDays : shift?.weeklyOffDays || [0];
+        for (const dt of enumerateDates(lv.startDate, lv.endDate)) {
+          if (holSet.has(dt) || weeklyOffs.includes(getDayOfWeek(dt))) continue;
+          const aIdx = db.attendance.findIndex((a) => a.employeeId === lv.employeeId && a.date === dt);
+          const rec: AttendanceRecord = {
+            _id: aIdx !== -1 ? db.attendance[aIdx]._id : uid('att'),
+            employeeId: lv.employeeId, employeeName: lv.employeeName, employeeCode: emp?.employeeCode, department: lv.department || emp?.department,
+            date: dt, shiftId: shift?._id, shiftName: shift?.name || 'General Day Shift',
+            status: lv.isHalfDay ? 'Half Day' : 'On Leave',
+            totalBreakMinutes: 0, workHours: 0, lateMinutes: 0, earlyLeaveMinutes: 0, overtimeHours: 0,
+            workMode: 'On-Site', checkInMethod: 'Manual', notes: `${lv.leaveType}: ${lv.reason}`, markedBy: 'Leave Approved', updatedAt: new Date().toISOString()
+          };
+          if (aIdx !== -1) db.attendance[aIdx] = rec;
+          else db.attendance.unshift(rec);
+        }
+      }
+      saveDb(db);
+      return lv;
+    }
+    if (method === 'DELETE') {
+      db.leaves.splice(idx, 1);
+      saveDb(db);
+      return { message: 'Leave deleted' };
+    }
+  }
+
+  // Regularizations
+  if (pathname === '/api/regularizations') {
+    if (method === 'GET') {
+      const list = db.regularizations || [];
+      if (!isTeamAttendanceScope) {
+        const selfEmp = resolveSelfDummyEmployee(true);
+        return selfEmp ? list.filter((r) => r.employeeId === selfEmp._id) : [];
+      }
+      return list;
+    }
+    if (method === 'POST') {
+      let targetEmpId = body.employeeId;
+      if (!isTeamAttendanceScope) {
+        const selfEmp = resolveSelfDummyEmployee(true);
+        if (!selfEmp) throw new Error('No linked employee profile found');
+        if (targetEmpId && targetEmpId !== selfEmp._id) {
+          throw new Error('Staff self-service can only submit correction requests for your own profile');
+        }
+        targetEmpId = selfEmp._id;
+      }
+      const emp = db.employees.find((e) => e._id === targetEmpId);
+      if (!emp) throw new Error('Employee not found');
+      const reg: AttendanceRegularization = {
+        ...body, _id: uid('reg'), employeeId: emp._id, employeeName: emp.name, department: emp.department || 'Operations',
+        status: 'Pending', createdAt: new Date().toISOString()
+      };
+      db.regularizations.unshift(reg);
+      saveDb(db);
+      return reg;
+    }
+  }
+  if (pathname.startsWith('/api/regularizations/')) {
+    const parts = pathname.split('/').filter(Boolean);
+    const id = parts[2];
+    const sub = parts[3];
+    const idx = db.regularizations.findIndex((r) => r._id === id);
+    if (idx === -1) throw new Error('Regularization not found');
+    if (sub === 'status' && method === 'PATCH') {
+      const reg = { ...db.regularizations[idx], status: body.status, reviewerNote: body.reviewerNote, reviewedBy: 'Super Admin', reviewedAt: new Date().toISOString() };
+      db.regularizations[idx] = reg;
+      if (body.status === 'Approved') {
+        const emp = db.employees.find((e) => e._id === reg.employeeId);
+        const shift = findShiftLocal(emp);
+        const policy = db.attendancePolicy || DEFAULT_ATTENDANCE_POLICY;
+        const m = computeAttendanceMetrics({ checkIn: reg.requestedCheckIn, checkOut: reg.requestedCheckOut, totalBreakMinutes: shift?.breakMinutes ?? 60, shift, policy, explicitStatus: reg.requestedStatus });
+        const aIdx = db.attendance.findIndex((a) => a.employeeId === reg.employeeId && a.date === reg.date);
+        const rec: AttendanceRecord = {
+          _id: aIdx !== -1 ? db.attendance[aIdx]._id : uid('att'),
+          employeeId: reg.employeeId, employeeName: reg.employeeName, employeeCode: emp?.employeeCode, department: reg.department || emp?.department,
+          date: reg.date, shiftId: shift?._id, shiftName: shift?.name || 'General Day Shift',
+          status: reg.requestedStatus, checkIn: reg.requestedCheckIn, checkOut: reg.requestedCheckOut,
+          totalBreakMinutes: m.totalBreakMinutes, workHours: m.workHours,
+          lateMinutes: reg.requestType === 'Late Arrival Waiver' ? 0 : m.lateMinutes,
+          earlyLeaveMinutes: m.earlyLeaveMinutes, overtimeHours: m.overtimeHours,
+          workMode: reg.requestedStatus === 'WFH' ? 'Remote' : reg.requestedStatus === 'On Duty' ? 'Field' : 'On-Site',
+          checkInMethod: 'Manual', regularized: true, regularizationReason: `${reg.requestType}: ${reg.reason}`,
+          notes: body.reviewerNote ? `${reg.reason} (Approved: ${body.reviewerNote})` : reg.reason,
+          markedBy: 'Regularized', updatedAt: new Date().toISOString()
+        };
+        if (aIdx !== -1) db.attendance[aIdx] = rec;
+        else db.attendance.unshift(rec);
+      }
+      saveDb(db);
+      return reg;
+    }
+    if (method === 'DELETE') {
+      db.regularizations.splice(idx, 1);
+      saveDb(db);
+      return { message: 'Regularization deleted' };
+    }
+  }
+
+  // Holidays
+  if (pathname === '/api/holidays') {
+    if (method === 'GET') return (db.holidays || []).sort((a, b) => a.date.localeCompare(b.date));
+    if (method === 'POST') {
+      const h: Holiday = { ...body, _id: uid('hol') };
+      db.holidays.push(h);
+      saveDb(db);
+      return h;
+    }
+  }
+  if (pathname.startsWith('/api/holidays/')) {
+    const parts = pathname.split('/').filter(Boolean);
+    const id = parts[2];
+    const sub = parts[3];
+    const idx = db.holidays.findIndex((h) => h._id === id);
+    if (idx === -1) throw new Error('Holiday not found');
+    if (sub === 'apply' && method === 'POST') {
+      const h = db.holidays[idx];
+      const active = db.employees.filter((e) => e.status === 'Active');
+      for (const emp of active) {
+        const aIdx = db.attendance.findIndex((a) => a.employeeId === emp._id && a.date === h.date);
+        const rec: AttendanceRecord = {
+          _id: aIdx !== -1 ? db.attendance[aIdx]._id : uid('att'),
+          employeeId: emp._id, employeeName: emp.name, employeeCode: emp.employeeCode, department: emp.department || 'Operations',
+          date: h.date, shiftId: emp.shiftId, shiftName: emp.shiftName || 'General Day Shift',
+          status: 'Holiday', totalBreakMinutes: 0, workHours: 0, lateMinutes: 0, earlyLeaveMinutes: 0, overtimeHours: 0,
+          workMode: 'On-Site', checkInMethod: 'Manual', location: h.name, notes: `Holiday: ${h.name}`, markedBy: 'Admin', updatedAt: new Date().toISOString()
+        };
+        if (aIdx !== -1) db.attendance[aIdx] = rec;
+        else db.attendance.unshift(rec);
+      }
+      saveDb(db);
+      return { applied: active.length, holiday: h };
+    }
+    if (method === 'PUT') {
+      db.holidays[idx] = { ...db.holidays[idx], ...body };
+      saveDb(db);
+      return db.holidays[idx];
+    }
+    if (method === 'DELETE') {
+      db.holidays.splice(idx, 1);
+      saveDb(db);
+      return { message: 'Holiday deleted' };
+    }
+  }
+
+  // Attendance Policy
+  if (pathname === '/api/attendance-policy') {
+    if (method === 'GET') return db.attendancePolicy || DEFAULT_ATTENDANCE_POLICY;
+    if (method === 'PUT') {
+      db.attendancePolicy = { ...(db.attendancePolicy || DEFAULT_ATTENDANCE_POLICY), ...body };
+      saveDb(db);
+      return db.attendancePolicy;
     }
   }
 
@@ -1246,9 +2909,230 @@ export function handleDummyRequest(endpoint: string, options: RequestInit = {}):
     }
     if (method === 'DELETE') {
       const removed = db.vehicles.splice(idx, 1)[0];
+      db.vehicleServices = (db.vehicleServices || []).filter((s) => s.vehicleId !== id);
+      db.vehicleTrips = (db.vehicleTrips || []).filter((t) => t.vehicleId !== id);
+      db.vehicleFuel = (db.vehicleFuel || []).filter((f) => f.vehicleId !== id);
       logLocalAudit(db, 'DELETE', 'Vehicle', id, { registrationNumber: removed?.registrationNumber });
       saveDb(db);
       return { message: 'Vehicle deleted' };
+    }
+  }
+
+  // Vehicle Service & Repairs
+  if (pathname === '/api/vehicle-services') {
+    if (method === 'GET') return [...(db.vehicleServices || [])].sort((a, b) => b.serviceDate.localeCompare(a.serviceDate));
+    if (method === 'POST') {
+      const vehIdx = db.vehicles.findIndex((v) => v._id === body.vehicleId);
+      if (vehIdx === -1) throw new Error('Vehicle not found');
+      const veh = db.vehicles[vehIdx];
+      const rec: VehicleServiceRecord = {
+        ...body,
+        _id: uid('vsrv'),
+        vehicleId: veh._id,
+        registrationNumber: veh.registrationNumber,
+        vehicleName: veh.vehicleName,
+        serviceType: body.serviceType || 'Periodic Service',
+        serviceDate: body.serviceDate || toLocalDateIso(),
+        odometerKm: Number(body.odometerKm ?? veh.odometerKm ?? 0),
+        nextServiceOdometerKm: body.nextServiceOdometerKm ? Number(body.nextServiceOdometerKm) : undefined,
+        cost: Number(body.cost || 0),
+        status: body.status || 'Completed',
+        createdAt: new Date().toISOString()
+      };
+      db.vehicleServices = [rec, ...(db.vehicleServices || [])];
+      if (rec.odometerKm > (veh.odometerKm || 0)) veh.odometerKm = rec.odometerKm;
+      if (rec.status === 'Completed') {
+        veh.lastServiceDate = rec.serviceDate;
+        if (rec.nextServiceDate) veh.nextServiceDate = rec.nextServiceDate;
+        if (rec.nextServiceOdometerKm) veh.nextServiceOdometerKm = rec.nextServiceOdometerKm;
+        if (veh.status === 'Under Maintenance') veh.status = 'Active';
+      } else if (rec.status === 'In Progress') {
+        veh.status = 'Under Maintenance';
+      }
+      logLocalAudit(db, 'CREATE', 'VehicleService', rec._id, { registrationNumber: veh.registrationNumber, cost: rec.cost });
+      saveDb(db);
+      return rec;
+    }
+  }
+  if (pathname.startsWith('/api/vehicle-services/')) {
+    const id = pathname.slice('/api/vehicle-services/'.length);
+    const list = db.vehicleServices || [];
+    const idx = list.findIndex((r) => r._id === id);
+    if (idx === -1) throw new Error('Service record not found');
+    if (method === 'PUT') {
+      const updated: VehicleServiceRecord = {
+        ...list[idx],
+        ...body,
+        odometerKm: body.odometerKm !== undefined ? Number(body.odometerKm) : list[idx].odometerKm,
+        nextServiceOdometerKm: body.nextServiceOdometerKm !== undefined ? Number(body.nextServiceOdometerKm) : list[idx].nextServiceOdometerKm,
+        cost: body.cost !== undefined ? Number(body.cost) : list[idx].cost
+      };
+      list[idx] = updated;
+      db.vehicleServices = list;
+      const veh = db.vehicles.find((v) => v._id === updated.vehicleId);
+      if (veh) {
+        if (updated.odometerKm > (veh.odometerKm || 0)) veh.odometerKm = updated.odometerKm;
+        if (updated.status === 'Completed') {
+          veh.lastServiceDate = updated.serviceDate;
+          if (updated.nextServiceDate) veh.nextServiceDate = updated.nextServiceDate;
+          if (updated.nextServiceOdometerKm) veh.nextServiceOdometerKm = updated.nextServiceOdometerKm;
+          if (veh.status === 'Under Maintenance') veh.status = 'Active';
+        } else if (updated.status === 'In Progress') {
+          veh.status = 'Under Maintenance';
+        }
+      }
+      logLocalAudit(db, 'UPDATE', 'VehicleService', id, { status: updated.status, cost: updated.cost });
+      saveDb(db);
+      return updated;
+    }
+    if (method === 'DELETE') {
+      list.splice(idx, 1);
+      db.vehicleServices = list;
+      logLocalAudit(db, 'DELETE', 'VehicleService', id);
+      saveDb(db);
+      return { message: 'Service record deleted' };
+    }
+  }
+
+  // Vehicle Trips & Dispatch Sheets
+  if (pathname === '/api/vehicle-trips') {
+    if (method === 'GET') return [...(db.vehicleTrips || [])].sort((a, b) => b.departureDate.localeCompare(a.departureDate));
+    if (method === 'POST') {
+      const veh = db.vehicles.find((v) => v._id === body.vehicleId);
+      if (!veh) throw new Error('Vehicle not found');
+      const startOdo = Number(body.startOdometerKm ?? veh.odometerKm ?? 0);
+      const endOdo = body.endOdometerKm !== undefined && body.endOdometerKm !== '' ? Number(body.endOdometerKm) : undefined;
+      const distanceKm = endOdo !== undefined && endOdo >= startOdo ? endOdo - startOdo : Number(body.distanceKm || 0);
+      const rec: VehicleTripRecord = {
+        ...body,
+        _id: uid('vtrp'),
+        tripNumber: body.tripNumber || `TRP-${new Date().getFullYear()}-${String(Math.floor(100 + Math.random() * 899))}`,
+        vehicleId: veh._id,
+        registrationNumber: veh.registrationNumber,
+        vehicleName: veh.vehicleName,
+        driverName: body.driverName || veh.driverName || 'Assigned Driver',
+        driverPhone: body.driverPhone || veh.driverPhone || '',
+        departureDate: body.departureDate || toLocalDateIso(),
+        startOdometerKm: startOdo,
+        endOdometerKm: endOdo,
+        distanceKm,
+        freightRevenue: Number(body.freightRevenue || 0),
+        tripExpense: Number(body.tripExpense || 0),
+        status: body.status || 'In Transit',
+        createdAt: new Date().toISOString()
+      };
+      db.vehicleTrips = [rec, ...(db.vehicleTrips || [])];
+      if (Math.max(startOdo, endOdo || 0) > (veh.odometerKm || 0)) veh.odometerKm = Math.max(startOdo, endOdo || 0);
+      if (rec.driverName) veh.driverName = rec.driverName;
+      if (rec.driverPhone) veh.driverPhone = rec.driverPhone;
+      if (rec.status === 'In Transit') {
+        veh.status = 'On Trip';
+        veh.currentLocation = `${rec.origin} → ${rec.destination}`;
+      } else if (rec.status === 'Completed') {
+        veh.currentLocation = rec.destination;
+        if (veh.status === 'On Trip') veh.status = 'Active';
+      }
+      logLocalAudit(db, 'CREATE', 'VehicleTrip', rec._id, { tripNumber: rec.tripNumber, registrationNumber: veh.registrationNumber });
+      saveDb(db);
+      return rec;
+    }
+  }
+  if (pathname.startsWith('/api/vehicle-trips/')) {
+    const id = pathname.slice('/api/vehicle-trips/'.length);
+    const list = db.vehicleTrips || [];
+    const idx = list.findIndex((r) => r._id === id);
+    if (idx === -1) throw new Error('Trip record not found');
+    if (method === 'PUT') {
+      const startOdo = Number(body.startOdometerKm ?? list[idx].startOdometerKm ?? 0);
+      const endOdo = body.endOdometerKm !== undefined && body.endOdometerKm !== '' ? Number(body.endOdometerKm) : list[idx].endOdometerKm;
+      const distanceKm = endOdo !== undefined && endOdo >= startOdo ? endOdo - startOdo : Number(body.distanceKm ?? list[idx].distanceKm ?? 0);
+      const updated: VehicleTripRecord = { ...list[idx], ...body, startOdometerKm: startOdo, endOdometerKm: endOdo, distanceKm };
+      list[idx] = updated;
+      db.vehicleTrips = list;
+      const veh = db.vehicles.find((v) => v._id === updated.vehicleId);
+      if (veh) {
+        if (Math.max(startOdo, endOdo || 0) > (veh.odometerKm || 0)) veh.odometerKm = Math.max(startOdo, endOdo || 0);
+        if (updated.status === 'In Transit') {
+          veh.status = 'On Trip';
+          veh.currentLocation = `${updated.origin} → ${updated.destination}`;
+        } else if (updated.status === 'Completed') {
+          veh.currentLocation = updated.destination;
+          if (veh.status === 'On Trip') veh.status = 'Active';
+        }
+      }
+      logLocalAudit(db, 'UPDATE', 'VehicleTrip', id, { status: updated.status, distanceKm });
+      saveDb(db);
+      return updated;
+    }
+    if (method === 'DELETE') {
+      list.splice(idx, 1);
+      db.vehicleTrips = list;
+      logLocalAudit(db, 'DELETE', 'VehicleTrip', id);
+      saveDb(db);
+      return { message: 'Trip record deleted' };
+    }
+  }
+
+  // Vehicle Fuel & Mileage
+  if (pathname === '/api/vehicle-fuel') {
+    if (method === 'GET') return [...(db.vehicleFuel || [])].sort((a, b) => b.date.localeCompare(a.date));
+    if (method === 'POST') {
+      const veh = db.vehicles.find((v) => v._id === body.vehicleId);
+      if (!veh) throw new Error('Vehicle not found');
+      const litres = Number(body.litres || 0);
+      const rate = Number(body.ratePerLitre || 0);
+      const odo = Number(body.odometerKm ?? veh.odometerKm ?? 0);
+      const prior = [...(db.vehicleFuel || [])]
+        .filter((f) => f.vehicleId === veh._id && f.odometerKm < odo)
+        .sort((a, b) => b.odometerKm - a.odometerKm)[0];
+      const prevOdo = prior?.odometerKm;
+      const mileageKmpl = prevOdo && odo > prevOdo && litres > 0 ? Number(((odo - prevOdo) / litres).toFixed(1)) : undefined;
+      const totalCost = body.totalCost && Number(body.totalCost) > 0 ? Number(body.totalCost) : Number((litres * rate).toFixed(2));
+      const rec: VehicleFuelRecord = {
+        ...body,
+        _id: uid('vful'),
+        vehicleId: veh._id,
+        registrationNumber: veh.registrationNumber,
+        vehicleName: veh.vehicleName,
+        date: body.date || toLocalDateIso(),
+        fuelType: body.fuelType || veh.fuelType,
+        litres,
+        ratePerLitre: rate,
+        totalCost,
+        odometerKm: odo,
+        previousOdometerKm: prevOdo,
+        mileageKmpl,
+        fullTank: body.fullTank !== false,
+        createdAt: new Date().toISOString()
+      };
+      db.vehicleFuel = [rec, ...(db.vehicleFuel || [])];
+      if (odo > (veh.odometerKm || 0)) veh.odometerKm = odo;
+      logLocalAudit(db, 'CREATE', 'VehicleFuel', rec._id, { registrationNumber: veh.registrationNumber, litres, totalCost });
+      saveDb(db);
+      return rec;
+    }
+  }
+  if (pathname.startsWith('/api/vehicle-fuel/')) {
+    const id = pathname.slice('/api/vehicle-fuel/'.length);
+    const list = db.vehicleFuel || [];
+    const idx = list.findIndex((r) => r._id === id);
+    if (idx === -1) throw new Error('Fuel record not found');
+    if (method === 'PUT') {
+      const litres = Number(body.litres ?? list[idx].litres);
+      const rate = Number(body.ratePerLitre ?? list[idx].ratePerLitre);
+      const totalCost = body.totalCost !== undefined ? Number(body.totalCost) : Number((litres * rate).toFixed(2));
+      list[idx] = { ...list[idx], ...body, litres, ratePerLitre: rate, odometerKm: Number(body.odometerKm ?? list[idx].odometerKm), totalCost };
+      db.vehicleFuel = list;
+      logLocalAudit(db, 'UPDATE', 'VehicleFuel', id, { litres, totalCost });
+      saveDb(db);
+      return list[idx];
+    }
+    if (method === 'DELETE') {
+      list.splice(idx, 1);
+      db.vehicleFuel = list;
+      logLocalAudit(db, 'DELETE', 'VehicleFuel', id);
+      saveDb(db);
+      return { message: 'Fuel record deleted' };
     }
   }
 

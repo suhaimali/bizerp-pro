@@ -7,9 +7,11 @@ import { exportToCsv } from '../utils/exportCsv';
 import { exportTablePdf } from '../utils/exportPdf';
 import TablePagination, { usePagination } from './TablePagination';
 import PageLoader from './PageLoader';
+import { getModuleAccess, getStoredUser } from '../utils/rbac';
 
 export default function AuditLogs() {
   const { notify, confirmAction } = useUI();
+  const access = getModuleAccess(getStoredUser(), 'audit-logs');
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [loading, setLoading] = useState(true);
@@ -236,18 +238,22 @@ export default function AuditLogs() {
             >
               <FileDown className="w-3.5 h-3.5" /> PDF
             </button>
-            <button
-              onClick={handleClearAll}
-              className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold flex items-center gap-1"
-            >
-              <Trash2 className="w-3.5 h-3.5" /> Clear
-            </button>
-            <button
-              onClick={() => setShowNoteModal(true)}
-              className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold flex items-center gap-1"
-            >
-              <Plus className="w-3.5 h-3.5" /> Log Note
-            </button>
+            {access.canDelete && (
+              <button
+                onClick={handleClearAll}
+                className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold flex items-center gap-1"
+              >
+                <Trash2 className="w-3.5 h-3.5" /> Clear
+              </button>
+            )}
+            {access.canCreate && (
+              <button
+                onClick={() => setShowNoteModal(true)}
+                className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold flex items-center gap-1"
+              >
+                <Plus className="w-3.5 h-3.5" /> Log Note
+              </button>
+            )}
           </div>
         </div>
 
@@ -293,13 +299,15 @@ export default function AuditLogs() {
                           >
                             <Eye className="w-3.5 h-3.5" />
                           </button>
-                          <button
-                            onClick={() => handleDeleteLog(l._id)}
-                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg"
-                            title="Delete entry"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          {access.canDelete && (
+                            <button
+                              onClick={() => handleDeleteLog(l._id)}
+                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg"
+                              title="Delete entry"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -343,6 +351,7 @@ export default function AuditLogs() {
                   type="text"
                   value={noteForm.collectionName}
                   onChange={(e) => setNoteForm({ ...noteForm, collectionName: e.target.value })}
+                  placeholder="e.g. Sales, Inventory, Staff, Security..."
                   className="input-light"
                 />
               </div>
@@ -388,7 +397,7 @@ export default function AuditLogs() {
               </button>
             </div>
             <div className="p-5 space-y-3 text-xs">
-              <div className="grid grid-cols-2 gap-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200/70">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200/70">
                 <div>
                   <span className="text-[10px] font-bold text-slate-400 uppercase block">User</span>
                   <span className="font-bold text-slate-800">{selectedLog.userName || 'System'}</span>

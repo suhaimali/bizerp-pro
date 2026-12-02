@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../services/api';
-import { Service } from '../types';
+import { Service, Settings } from '../types';
 import { Plus, Search, Edit2, Trash2, Download, X, RotateCcw, FileDown } from 'lucide-react';
 import { useUI } from './ToastContext';
 import PageLoader from './PageLoader';
@@ -9,14 +9,15 @@ import { exportTablePdf, pdfMoney } from '../utils/exportPdf';
 import { formatINR } from '../utils/format';
 import TablePagination, { usePagination } from './TablePagination';
 
-const initialService = () => ({
+const initialService = (defaultGst = 18) => ({
   name: '', code: 'SRV-' + Math.floor(1000 + Math.random() * 9000), description: '',
-  price: 1500, gstRate: 18, category: 'IT & Consulting'
+  price: 1500, gstRate: defaultGst, category: 'IT & Consulting'
 });
 
 export default function Services() {
   const { notify, confirmAction } = useUI();
   const [services, setServices] = useState<Service[]>([]);
+  const [settings, setSettings] = useState<Settings | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
@@ -26,14 +27,22 @@ export default function Services() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formData, setFormData] = useState(initialService());
 
+  const defaultGst = settings?.gstEnabled === false ? 0 : 18;
+
   const loadServices = () => {
     setLoading(true);
-    api.getServices().then(setServices).catch((err) => notify(err.message || 'Load failed', 'error')).finally(() => setLoading(false));
+    Promise.all([api.getServices(), api.getSettings().catch(() => null)])
+      .then(([sv, st]) => {
+        setServices(sv);
+        if (st) setSettings(st);
+      })
+      .catch((err) => notify(err.message || 'Load failed', 'error'))
+      .finally(() => setLoading(false));
   };
 
   useEffect(() => { loadServices(); }, []);
 
-  const openCreate = () => { setEditingId(null); setFormData(initialService()); setShowModal(true); };
+  const openCreate = () => { setEditingId(null); setFormData(initialService(defaultGst)); setShowModal(true); };
   const openEdit = (s: Service) => {
     setEditingId(s._id);
     setFormData({ name: s.name, code: s.code, description: s.description || '', price: s.price, gstRate: s.gstRate, category: s.category });
@@ -197,15 +206,15 @@ export default function Services() {
             </div>
             <form onSubmit={handleSubmit} className="p-5 space-y-3.5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Service Name *</label><input type="text" required value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Code *</label><input type="text" required value={formData.code} onChange={(e) => setFormData({ ...formData, code: e.target.value })} className="input-light font-mono" /></div>
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">Service Name *</label><input type="text" required value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} placeholder="e.g. Annual IT Maintenance (AMC)" className="input-light" /></div>
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">Code *</label><input type="text" required value={formData.code} onChange={(e) => setFormData({ ...formData, code: e.target.value.toUpperCase() })} placeholder="e.g. SRV-007" className="input-light font-mono uppercase" /></div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Category</label><input type="text" value={formData.category} onChange={(e) => setFormData({ ...formData, category: e.target.value })} className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Price (₹) *</label><input type="number" min={0} required value={formData.price} onChange={(e) => setFormData({ ...formData, price: Number(e.target.value) })} className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">GST %</label><select value={formData.gstRate} onChange={(e) => setFormData({ ...formData, gstRate: Number(e.target.value) })} className="input-light"><option value={0}>0%</option><option value={5}>5%</option><option value={12}>12%</option><option value={18}>18%</option><option value={28}>28%</option></select></div>
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">Category</label><input type="text" value={formData.category} onChange={(e) => setFormData({ ...formData, category: e.target.value })} placeholder="e.g. IT Services" className="input-light" /></div>
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">Price (₹) *</label><input type="number" min={0} required value={formData.price} onChange={(e) => setFormData({ ...formData, price: Number(e.target.value) })} placeholder="e.g. 5000" className="input-light" /></div>
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">GST % <span className="text-slate-400 font-medium">(Optional)</span></label><select value={formData.gstRate} onChange={(e) => setFormData({ ...formData, gstRate: Number(e.target.value) })} className="input-light"><option value={0}>0% (No GST / Exempt)</option><option value={5}>5%</option><option value={12}>12%</option><option value={18}>18%</option><option value={28}>28%</option></select></div>
               </div>
-              <div><label className="block text-xs font-bold text-slate-600 mb-1">Description</label><textarea rows={2} value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} className="input-light" /></div>
+              <div><label className="block text-xs font-bold text-slate-600 mb-1">Description</label><textarea rows={2} value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} placeholder="Scope of service, SLA, deliverables..." className="input-light" /></div>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg text-xs font-bold">Cancel</button>
                 <button type="submit" className="px-5 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-bold">{editingId ? 'Update' : 'Save Service'}</button>

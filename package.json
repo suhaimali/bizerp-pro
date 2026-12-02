@@ -5,7 +5,7 @@
   "description": "Full-stack Business ERP, GST Billing, Inventory, Fleet Management & Double-Entry Accounting web application & PWA.",
   "type": "module",
   "scripts": {
-    "dev": "tsx server.ts",
+    "dev": "tsx watch --exclude \"src/**\" --exclude \"dist/**\" --exclude \"public/**\" server.ts",
     "build": "vite build",
     "start": "tsx server.ts --prod",
     "preview": "vite preview",

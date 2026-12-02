@@ -7,6 +7,7 @@ import { api } from '../services/api';
 import { DashboardStats } from '../types';
 import AppLogo from './AppLogo';
 import { formatINR } from '../utils/format';
+import { canAccessModule, getRoleBadgeClass, hasAnyPermission } from '../utils/rbac';
 
 interface NavbarProps {
   user: any;
@@ -34,6 +35,7 @@ const MODULE_LABELS: Record<string, string> = {
   inventory: 'Stock Movements',
   vehicles: 'Vehicles & Fleet',
   staff: 'Staff & Payroll',
+  attendance: 'Staff Attendance Management',
   'team-users': 'Team & Users',
   reports: 'Financial Reports',
   'audit-logs': 'Audit Logs',
@@ -67,17 +69,18 @@ export default function Navbar({
   }, []);
 
   const loadAlerts = () => {
+    if (user && !hasAnyPermission(user, [['dashboard', 'view'], ['reports', 'view']])) return;
     api.getDashboardStats().then(setAlertStats).catch(() => {});
   };
 
   useEffect(() => {
     loadAlerts();
-  }, [activeModule]);
+  }, [activeModule, user?.role]);
 
-  const notifications: Array<{ title: string; detail: string; module: string; tone: string }> = [];
+  const allNotifications: Array<{ title: string; detail: string; module: string; tone: string }> = [];
   if (alertStats) {
     if ((alertStats.lowStockProducts || 0) > 0) {
-      notifications.push({
+      allNotifications.push({
         title: `${alertStats.lowStockProducts} Low Stock Item${alertStats.lowStockProducts > 1 ? 's' : ''}`,
         detail: alertStats.lowStockList?.[0]
           ? `${alertStats.lowStockList[0].name} (${alertStats.lowStockList[0].currentStock} left)`
@@ -87,7 +90,7 @@ export default function Navbar({
       });
     }
     if ((alertStats.unpaidSalesCount || 0) > 0) {
-      notifications.push({
+      allNotifications.push({
         title: `${alertStats.unpaidSalesCount} Unpaid / Partial Invoices`,
         detail: `${formatINR(alertStats.customerOutstanding)} receivable balance`,
         module: 'sales',
@@ -95,14 +98,25 @@ export default function Navbar({
       });
     }
     if ((alertStats.pendingSalariesCount || 0) > 0) {
-      notifications.push({
+      allNotifications.push({
         title: `${alertStats.pendingSalariesCount} Pending Payroll Slips`,
         detail: 'Review staff salary payouts',
         module: 'staff',
         tone: 'text-indigo-600 bg-indigo-50'
       });
     }
+    const pendingAttApprovals =
+      (alertStats.pendingLeavesCount || 0) + (alertStats.pendingRegularizationsCount || 0);
+    if (pendingAttApprovals > 0) {
+      allNotifications.push({
+        title: `${pendingAttApprovals} Attendance Approval${pendingAttApprovals > 1 ? 's' : ''}`,
+        detail: `${alertStats.pendingLeavesCount || 0} leave & ${alertStats.pendingRegularizationsCount || 0} regularization requests`,
+        module: 'attendance',
+        tone: 'text-emerald-700 bg-emerald-50'
+      });
+    }
   }
+  const notifications = allNotifications.filter((n) => !user || canAccessModule(user, n.module));
   const unreadCount = notifsRead ? 0 : notifications.length;
 
   return (
@@ -205,19 +219,34 @@ export default function Navbar({
             </button>
 
             {showProfileMenu && (
-              <div className="absolute right-0 top-11 w-48 bg-white rounded-xl border border-slate-200 shadow-xl py-1 z-50">
-                <button
-                  onClick={() => { onNavigate('team-users'); setShowProfileMenu(false); }}
-                  className="w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 flex items-center gap-2"
-                >
-                  <UserCog className="w-3.5 h-3.5" /> Team &amp; Users
-                </button>
-                <button
-                  onClick={() => { onNavigate('settings'); setShowProfileMenu(false); }}
-                  className="w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 flex items-center gap-2"
-                >
-                  <SettingsIcon className="w-3.5 h-3.5" /> Business Settings
-                </button>
+              <div className="absolute right-0 top-11 w-56 bg-white rounded-xl border border-slate-200 shadow-xl py-1.5 z-50">
+                <div className="px-3 py-2 border-b border-slate-100 space-y-1">
+                  <p className="text-xs font-extrabold text-slate-900 truncate">{user?.name || 'Admin'}</p>
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className={`px-2 py-0.5 rounded-md border text-[10px] font-bold ${getRoleBadgeClass(user?.role)}`}>
+                      {user?.role || 'Owner'}
+                    </span>
+                    <span className="text-[10px] font-semibold text-slate-400">
+                      {user?.permissions?.includes('ALL') ? 'Full Access' : `${user?.permissions?.length || 0} rules`}
+                    </span>
+                  </div>
+                </div>
+                {(!user || canAccessModule(user, 'team-users')) && (
+                  <button
+                    onClick={() => { onNavigate('team-users'); setShowProfileMenu(false); }}
+                    className="w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 flex items-center gap-2 mt-0.5"
+                  >
+                    <UserCog className="w-3.5 h-3.5" /> Team &amp; Roles
+                  </button>
+                )}
+                {(!user || canAccessModule(user, 'settings')) && (
+                  <button
+                    onClick={() => { onNavigate('settings'); setShowProfileMenu(false); }}
+                    className="w-full px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 flex items-center gap-2"
+                  >
+                    <SettingsIcon className="w-3.5 h-3.5" /> Business Settings
+                  </button>
+                )}
                 <div className="my-1 border-t border-slate-100" />
                 <button
                   onClick={() => { setShowProfileMenu(false); onLogout(); }}

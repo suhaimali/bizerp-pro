@@ -327,7 +327,7 @@ export default function CashBook() {
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1">Amount (₹) *</label>
-                  <input type="number" required min={1} step="0.01" value={txnForm.amount} onChange={(e) => setTxnForm({ ...txnForm, amount: Number(e.target.value) })} className="input-light" />
+                  <input type="number" required min={1} step="0.01" value={txnForm.amount} onChange={(e) => setTxnForm({ ...txnForm, amount: Number(e.target.value) })} placeholder="e.g. 15000" className="input-light" />
                 </div>
               </div>
               <div>

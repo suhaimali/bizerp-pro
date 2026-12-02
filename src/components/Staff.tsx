@@ -1,18 +1,27 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../services/api';
-import { Employee, Salary, Settings } from '../types';
-import { Plus, Search, Edit2, Trash2, CheckCircle2, Eye, Download, X, Wallet, RotateCcw, FileDown } from 'lucide-react';
+import { Employee, Salary, Settings, WorkShift } from '../types';
+import { Plus, Search, Edit2, Trash2, CheckCircle2, Eye, Download, X, Wallet, RotateCcw, FileDown, CalendarCheck2 } from 'lucide-react';
 import { useUI } from './ToastContext';
 import PageLoader from './PageLoader';
 import { exportToCsv } from '../utils/exportCsv';
 import { exportPayslipPdf, exportTablePdf, pdfMoney } from '../utils/exportPdf';
 import { formatINR } from '../utils/format';
 import TablePagination, { usePagination } from './TablePagination';
+import { canAccessModule, getModuleAccess, getStoredUser } from '../utils/rbac';
 
-export default function Staff() {
+interface StaffProps {
+  onNavigate?: (module: string) => void;
+}
+
+export default function Staff({ onNavigate }: StaffProps) {
   const { notify, confirmAction } = useUI();
+  const signedInUser = getStoredUser();
+  const staffAccess = getModuleAccess(signedInUser, 'staff');
+  const canViewAttendance = canAccessModule(signedInUser, 'attendance');
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [salaries, setSalaries] = useState<Salary[]>([]);
+  const [shifts, setShifts] = useState<WorkShift[]>([]);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<'staff' | 'payroll'>('staff');
@@ -23,7 +32,19 @@ export default function Staff() {
 
   const [showEmpModal, setShowEmpModal] = useState(false);
   const [editingEmp, setEditingEmp] = useState<Employee | null>(null);
-  const [empForm, setEmpForm] = useState({ name: '', phone: '', email: '', address: '', designation: 'Sales Executive', salary: 25000, status: 'Active' as 'Active' | 'Inactive' });
+  const [empForm, setEmpForm] = useState({
+    employeeCode: '',
+    name: '',
+    phone: '',
+    email: '',
+    address: '',
+    department: 'Operations',
+    designation: 'Sales Executive',
+    salary: 25000,
+    shiftId: '',
+    workMode: 'On-Site' as NonNullable<Employee['workMode']>,
+    status: 'Active' as 'Active' | 'Inactive'
+  });
 
   const [showSalModal, setShowSalModal] = useState(false);
   const [editingSal, setEditingSal] = useState<Salary | null>(null);
@@ -32,16 +53,49 @@ export default function Staff() {
 
   const loadData = () => {
     setLoading(true);
-    Promise.all([api.getEmployees(), api.getSalaries(), api.getSettings()])
-      .then(([emp, sal, st]) => { setEmployees(emp); setSalaries(sal); setSettings(st); })
+    Promise.all([api.getEmployees(), api.getSalaries(), api.getShifts().catch(() => []), api.getSettings()])
+      .then(([emp, sal, shf, st]) => { setEmployees(emp); setSalaries(sal); setShifts(shf); setSettings(st); })
       .catch((err) => notify(err.message || 'Load failed', 'error'))
       .finally(() => setLoading(false));
   };
 
   useEffect(() => { loadData(); }, []);
 
-  const openCreateEmp = () => { setEditingEmp(null); setEmpForm({ name: '', phone: '', email: '', address: '', designation: 'Sales Executive', salary: 25000, status: 'Active' }); setShowEmpModal(true); };
-  const openEditEmp = (e: Employee) => { setEditingEmp(e); setEmpForm({ name: e.name, phone: e.phone, email: e.email || '', address: e.address || '', designation: e.designation, salary: e.salary, status: e.status }); setShowEmpModal(true); };
+  const openCreateEmp = () => {
+    setEditingEmp(null);
+    const defShift = shifts.find((s) => s.isDefault) || shifts[0];
+    setEmpForm({
+      employeeCode: `EMP-${String(employees.length + 1).padStart(3, '0')}`,
+      name: '',
+      phone: '',
+      email: '',
+      address: '',
+      department: 'Operations',
+      designation: 'Sales Executive',
+      salary: 25000,
+      shiftId: defShift?._id || '',
+      workMode: 'On-Site',
+      status: 'Active'
+    });
+    setShowEmpModal(true);
+  };
+  const openEditEmp = (e: Employee) => {
+    setEditingEmp(e);
+    setEmpForm({
+      employeeCode: e.employeeCode || '',
+      name: e.name,
+      phone: e.phone,
+      email: e.email || '',
+      address: e.address || '',
+      department: e.department || 'Operations',
+      designation: e.designation,
+      salary: e.salary,
+      shiftId: e.shiftId || shifts[0]?._id || '',
+      workMode: e.workMode || 'On-Site',
+      status: e.status
+    });
+    setShowEmpModal(true);
+  };
 
   const handleSaveEmp = async (ev: React.FormEvent) => {
     ev.preventDefault();
@@ -181,7 +235,7 @@ export default function Staff() {
     <div className="p-3 sm:p-4 lg:p-5 space-y-3.5 w-full">
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="erp-card px-4 py-3"><p className="text-[11px] font-bold text-slate-500">Active Employees</p><p className="text-lg sm:text-xl font-black text-slate-900 mt-0.5">{employees.filter((e) => e.status === 'Active').length} / {employees.length}</p></div>
-        <div className="erp-card px-4 py-3"><p className="text-[11px] font-bold text-slate-500">Monthly Payroll Budget</p><p className="text-lg sm:text-xl font-black text-amber-600 mt-0.5">{formatINR(employees.filter((e) => e.status === 'Active').reduce((s, e) => s + e.salary, 0))}</p></div>
+        <div className="erp-card px-4 py-3"><p className="text-[11px] font-bold text-slate-500">Monthly Payroll Budget</p><p className="text-lg sm:text-xl font-black text-indigo-600 mt-0.5">{formatINR(employees.filter((e) => e.status === 'Active').reduce((s, e) => s + e.salary, 0))}</p></div>
         <div className="erp-card px-4 py-3"><p className="text-[11px] font-bold text-slate-500">Pending Salary Payouts</p><p className="text-lg sm:text-xl font-black text-rose-600 mt-0.5">{formatINR(salaries.filter((s) => s.status === 'Pending').reduce((s, x) => s + x.netPayable, 0))}</p></div>
       </div>
 
@@ -189,8 +243,8 @@ export default function Staff() {
         <div className="px-4 py-3 border-b border-slate-100 flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2 flex-1">
             <div className="flex gap-1">
-              <button onClick={() => { setTab('staff'); setStatusFilter('ALL'); setMonthFilter('ALL'); }} className={`px-3 py-1.5 rounded-lg text-xs font-bold ${tab === 'staff' ? 'bg-amber-500 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>Employees ({employees.length})</button>
-              <button onClick={() => { setTab('payroll'); setStatusFilter('ALL'); }} className={`px-3 py-1.5 rounded-lg text-xs font-bold ${tab === 'payroll' ? 'bg-amber-500 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>Payroll ({salaries.length})</button>
+              <button onClick={() => { setTab('staff'); setStatusFilter('ALL'); setMonthFilter('ALL'); }} className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${tab === 'staff' ? 'bg-indigo-600 text-white shadow-xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>Employees ({employees.length})</button>
+              <button onClick={() => { setTab('payroll'); setStatusFilter('ALL'); }} className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${tab === 'payroll' ? 'bg-indigo-600 text-white shadow-xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>Payroll ({salaries.length})</button>
             </div>
             <div className="relative w-full sm:w-56">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -228,10 +282,19 @@ export default function Staff() {
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {onNavigate && canViewAttendance && (
+              <button onClick={() => onNavigate('attendance')} className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-xs font-bold flex items-center gap-1.5">
+                <CalendarCheck2 className="w-3.5 h-3.5" /> Attendance &amp; Shifts
+              </button>
+            )}
             <button onClick={handleExport} className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold flex items-center gap-1.5"><Download className="w-3.5 h-3.5" /> CSV</button>
-            <button onClick={handleExportPdf} className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold flex items-center gap-1.5"><FileDown className="w-3.5 h-3.5 text-amber-600" /> PDF</button>
-            <button onClick={openCreateSal} className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg text-xs font-bold flex items-center gap-1.5"><Wallet className="w-3.5 h-3.5" /> Run Payroll</button>
-            <button onClick={openCreateEmp} className="px-3.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold shadow-xs flex items-center gap-1.5"><Plus className="w-3.5 h-3.5" /> Add Employee</button>
+            <button onClick={handleExportPdf} className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold flex items-center gap-1.5"><FileDown className="w-3.5 h-3.5 text-indigo-600" /> PDF</button>
+            {(staffAccess.canCreate || staffAccess.canManage) && (
+              <button onClick={openCreateSal} className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-xs font-bold flex items-center gap-1.5"><Wallet className="w-3.5 h-3.5" /> Run Payroll</button>
+            )}
+            {staffAccess.canCreate && (
+              <button onClick={openCreateEmp} className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold shadow-xs flex items-center gap-1.5"><Plus className="w-3.5 h-3.5" /> Add Employee</button>
+            )}
           </div>
         </div>
 
@@ -244,15 +307,29 @@ export default function Staff() {
               <tbody className="divide-y divide-slate-100">
                 {loading ? <tr><td colSpan={6} className="py-8 text-center text-slate-500">Loading...</td></tr> : empPage.paginatedItems.length > 0 ? empPage.paginatedItems.map((e) => (
                   <tr key={e._id} className="hover:bg-slate-50/80">
-                    <td className="py-2.5 px-4 font-bold text-slate-900">{e.name}</td>
+                    <td className="py-2.5 px-4">
+                      <span className="font-bold text-slate-900 block">{e.name}</span>
+                      <span className="text-[10px] text-slate-400 font-mono">
+                        {e.employeeCode || 'STAFF'} • {e.department || 'Operations'}
+                      </span>
+                    </td>
                     <td className="py-2.5 px-3"><span className="font-medium text-slate-700 block">{e.phone}</span><span className="text-[10px] text-slate-400">{e.email || '—'}</span></td>
-                    <td className="py-2.5 px-3 text-slate-600">{e.designation}</td>
+                    <td className="py-2.5 px-3">
+                      <span className="text-slate-700 font-medium block">{e.designation}</span>
+                      <span className="text-[10px] text-indigo-600 font-semibold">
+                        {e.shiftName || 'General Shift'} • {e.workMode || 'On-Site'}
+                      </span>
+                    </td>
                     <td className="py-2.5 px-3 text-right font-extrabold text-amber-600">{formatINR(e.salary)}</td>
                     <td className="py-2.5 px-3"><span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${e.status === 'Active' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>{e.status}</span></td>
                     <td className="py-2.5 px-4 text-right">
                       <div className="inline-flex items-center gap-0.5">
-                        <button onClick={() => openEditEmp(e)} className="p-1.5 text-sky-600 hover:bg-sky-50 rounded-lg"><Edit2 className="w-3.5 h-3.5" /></button>
-                        <button onClick={() => handleDeleteEmp(e)} className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg"><Trash2 className="w-3.5 h-3.5" /></button>
+                        {staffAccess.canEdit && (
+                          <button onClick={() => openEditEmp(e)} className="p-1.5 text-sky-600 hover:bg-sky-50 rounded-lg"><Edit2 className="w-3.5 h-3.5" /></button>
+                        )}
+                        {staffAccess.canDelete && (
+                          <button onClick={() => handleDeleteEmp(e)} className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg"><Trash2 className="w-3.5 h-3.5" /></button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -269,7 +346,14 @@ export default function Staff() {
               <tbody className="divide-y divide-slate-100">
                 {salPage.paginatedItems.length > 0 ? salPage.paginatedItems.map((s) => (
                   <tr key={s._id} className="hover:bg-slate-50/80">
-                    <td className="py-2.5 px-4 font-bold text-slate-900">{s.employeeName}</td>
+                    <td className="py-2.5 px-4">
+                      <span className="font-bold text-slate-900 block">{s.employeeName}</span>
+                      {s.attendanceSynced && (
+                        <span className="inline-flex items-center gap-1 text-[9.5px] font-bold text-indigo-600">
+                          Attendance Synced {s.lopDays ? `• ${s.lopDays}d LOP` : ''} {s.overtimeHours ? `• +${s.overtimeHours}h OT` : ''}
+                        </span>
+                      )}
+                    </td>
                     <td className="py-2.5 px-3 font-mono text-slate-600">{s.month}</td>
                     <td className="py-2.5 px-3 text-right">{formatINR(s.basicSalary)}</td>
                     <td className="py-2.5 px-3 text-[11px]"><span className="text-emerald-600 font-semibold">+{formatINR(s.allowances)}</span> / <span className="text-rose-600 font-semibold">-{formatINR(s.deductions)}</span></td>
@@ -277,11 +361,17 @@ export default function Staff() {
                     <td className="py-2.5 px-3"><span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${s.status === 'Paid' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>{s.status}</span></td>
                     <td className="py-2.5 px-4 text-right">
                       <div className="inline-flex items-center gap-0.5">
-                        <button onClick={() => handleToggleSalaryPaid(s)} title="Toggle Paid" className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg"><CheckCircle2 className="w-3.5 h-3.5" /></button>
+                        {(staffAccess.canEdit || staffAccess.canManage) && (
+                          <button onClick={() => handleToggleSalaryPaid(s)} title="Toggle Paid" className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg"><CheckCircle2 className="w-3.5 h-3.5" /></button>
+                        )}
                         <button onClick={() => setPayslip(s)} title="View Payslip" className="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded-lg"><Eye className="w-3.5 h-3.5" /></button>
                         <button onClick={() => { exportPayslipPdf(s, settings); notify(`Downloaded payslip for ${s.employeeName}`, 'success'); }} title="Download Payslip PDF" className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg"><FileDown className="w-3.5 h-3.5" /></button>
-                        <button onClick={() => openEditSal(s)} className="p-1.5 text-sky-600 hover:bg-sky-50 rounded-lg"><Edit2 className="w-3.5 h-3.5" /></button>
-                        <button onClick={() => handleDeleteSal(s)} className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg"><Trash2 className="w-3.5 h-3.5" /></button>
+                        {(staffAccess.canEdit || staffAccess.canManage) && (
+                          <button onClick={() => openEditSal(s)} className="p-1.5 text-sky-600 hover:bg-sky-50 rounded-lg"><Edit2 className="w-3.5 h-3.5" /></button>
+                        )}
+                        {staffAccess.canDelete && (
+                          <button onClick={() => handleDeleteSal(s)} className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg"><Trash2 className="w-3.5 h-3.5" /></button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -310,21 +400,43 @@ export default function Staff() {
               <button onClick={() => setShowEmpModal(false)} className="p-1 text-slate-400"><X className="w-4 h-4" /></button>
             </div>
             <form onSubmit={handleSaveEmp} className="p-5 space-y-3.5">
-              <div className="grid grid-cols-2 gap-3.5">
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Full Name *</label><input type="text" required value={empForm.name} onChange={(e) => setEmpForm({ ...empForm, name: e.target.value })} className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Phone *</label><input type="text" required value={empForm.phone} onChange={(e) => setEmpForm({ ...empForm, phone: e.target.value })} className="input-light" /></div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">Emp Code</label><input type="text" value={empForm.employeeCode} onChange={(e) => setEmpForm({ ...empForm, employeeCode: e.target.value.toUpperCase() })} placeholder="EMP-001" className="input-light font-mono" /></div>
+                <div className="sm:col-span-2"><label className="block text-xs font-bold text-slate-600 mb-1">Full Name *</label><input type="text" required value={empForm.name} onChange={(e) => setEmpForm({ ...empForm, name: e.target.value })} placeholder="e.g. Priya Sharma" className="input-light" /></div>
               </div>
-              <div className="grid grid-cols-2 gap-3.5">
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Email</label><input type="email" value={empForm.email} onChange={(e) => setEmpForm({ ...empForm, email: e.target.value })} className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Designation *</label><input type="text" required value={empForm.designation} onChange={(e) => setEmpForm({ ...empForm, designation: e.target.value })} className="input-light" /></div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">Phone *</label><input type="text" required value={empForm.phone} onChange={(e) => setEmpForm({ ...empForm, phone: e.target.value })} placeholder="e.g. 9822334455" className="input-light" /></div>
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">Email</label><input type="email" value={empForm.email} onChange={(e) => setEmpForm({ ...empForm, email: e.target.value })} placeholder="e.g. priya@bizerppro.in" className="input-light" /></div>
               </div>
-              <div className="grid grid-cols-2 gap-3.5">
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Salary (₹) *</label><input type="number" min={0} required value={empForm.salary} onChange={(e) => setEmpForm({ ...empForm, salary: Number(e.target.value) })} className="input-light" /></div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">Department</label><input type="text" value={empForm.department} onChange={(e) => setEmpForm({ ...empForm, department: e.target.value })} placeholder="Accounts, Sales, Warehouse..." className="input-light" /></div>
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">Designation *</label><input type="text" required value={empForm.designation} onChange={(e) => setEmpForm({ ...empForm, designation: e.target.value })} placeholder="e.g. Senior Accounts Manager" className="input-light" /></div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Assigned Shift</label>
+                  <select value={empForm.shiftId} onChange={(e) => setEmpForm({ ...empForm, shiftId: e.target.value })} className="input-light">
+                    <option value="">Default Shift</option>
+                    {shifts.map((sh) => <option key={sh._id} value={sh._id}>{sh.name} ({sh.startTime}–{sh.endTime})</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Work Mode</label>
+                  <select value={empForm.workMode} onChange={(e) => setEmpForm({ ...empForm, workMode: e.target.value as any })} className="input-light">
+                    <option value="On-Site">On-Site</option>
+                    <option value="Hybrid">Hybrid</option>
+                    <option value="Remote">Remote</option>
+                    <option value="Field">Field</option>
+                  </select>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">Salary (₹) *</label><input type="number" min={0} required value={empForm.salary} onChange={(e) => setEmpForm({ ...empForm, salary: Number(e.target.value) })} placeholder="e.g. 25000" className="input-light" /></div>
                 <div><label className="block text-xs font-bold text-slate-600 mb-1">Status</label><select value={empForm.status} onChange={(e) => setEmpForm({ ...empForm, status: e.target.value as any })} className="input-light"><option value="Active">Active</option><option value="Inactive">Inactive</option></select></div>
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setShowEmpModal(false)} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg text-xs font-bold">Cancel</button>
-                <button type="submit" className="px-5 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold">{editingEmp ? 'Update' : 'Save'}</button>
+                <button type="submit" className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold">{editingEmp ? 'Update' : 'Save'}</button>
               </div>
             </form>
           </div>
@@ -339,22 +451,22 @@ export default function Staff() {
               <button onClick={() => setShowSalModal(false)} className="p-1 text-slate-400"><X className="w-4 h-4" /></button>
             </div>
             <form onSubmit={handleSaveSal} className="p-5 space-y-3.5">
-              <div className="grid grid-cols-2 gap-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div><label className="block text-xs font-bold text-slate-600 mb-1">Employee *</label><select required disabled={Boolean(editingSal)} value={salForm.employeeId} onChange={(e) => { const emp = employees.find((x) => x._id === e.target.value); setSalForm({ ...salForm, employeeId: e.target.value, basicSalary: emp ? emp.salary : salForm.basicSalary }); }} className="input-light"><option value="">-- Select --</option>{employees.map((e) => <option key={e._id} value={e._id}>{e.name}</option>)}</select></div>
                 <div><label className="block text-xs font-bold text-slate-600 mb-1">Month *</label><input type="month" required value={salForm.month} onChange={(e) => setSalForm({ ...salForm, month: e.target.value })} className="input-light" /></div>
               </div>
-              <div className="grid grid-cols-3 gap-3">
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Basic (₹)</label><input type="number" min={0} required value={salForm.basicSalary} onChange={(e) => setSalForm({ ...salForm, basicSalary: Number(e.target.value) })} className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Allowances</label><input type="number" min={0} value={salForm.allowances} onChange={(e) => setSalForm({ ...salForm, allowances: Number(e.target.value) })} className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Deductions</label><input type="number" min={0} value={salForm.deductions} onChange={(e) => setSalForm({ ...salForm, deductions: Number(e.target.value) })} className="input-light" /></div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">Basic (₹)</label><input type="number" min={0} required value={salForm.basicSalary} onChange={(e) => setSalForm({ ...salForm, basicSalary: Number(e.target.value) })} placeholder="e.g. 25000" className="input-light" /></div>
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">Allowances</label><input type="number" min={0} value={salForm.allowances} onChange={(e) => setSalForm({ ...salForm, allowances: Number(e.target.value) })} placeholder="e.g. 2000" className="input-light" /></div>
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">Deductions</label><input type="number" min={0} value={salForm.deductions} onChange={(e) => setSalForm({ ...salForm, deductions: Number(e.target.value) })} placeholder="e.g. 500" className="input-light" /></div>
               </div>
-              <div className="grid grid-cols-2 gap-3.5 items-center">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-center">
                 <div><label className="block text-xs font-bold text-slate-600 mb-1">Status</label><select value={salForm.status} onChange={(e) => setSalForm({ ...salForm, status: e.target.value as any })} className="input-light"><option value="Pending">Pending</option><option value="Paid">Paid</option></select></div>
                 <div className="p-2.5 bg-emerald-50 rounded-xl border border-emerald-200 text-right"><p className="text-[10px] font-bold text-emerald-700 uppercase">Net Payable</p><p className="text-base font-black text-emerald-700">{formatINR(netPreview)}</p></div>
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setShowSalModal(false)} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg text-xs font-bold">Cancel</button>
-                <button type="submit" className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold">{editingSal ? 'Update' : 'Generate Slip'}</button>
+                <button type="submit" className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold">{editingSal ? 'Update' : 'Generate Slip'}</button>
               </div>
             </form>
           </div>
@@ -370,6 +482,14 @@ export default function Staff() {
               <div className="flex justify-between py-1 border-b border-slate-100"><span className="text-slate-500">Basic:</span><span>{formatINR(payslip.basicSalary)}</span></div>
               <div className="flex justify-between py-1 border-b border-slate-100"><span className="text-slate-500">Allowances:</span><span className="text-emerald-600">+{formatINR(payslip.allowances)}</span></div>
               <div className="flex justify-between py-1 border-b border-slate-100"><span className="text-slate-500">Deductions:</span><span className="text-rose-600">-{formatINR(payslip.deductions)}</span></div>
+              {(payslip.attendanceSynced || payslip.workingDays) && (
+                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1 text-[11px]">
+                  <p className="font-bold text-indigo-700">Attendance Breakdown</p>
+                  <div className="flex justify-between"><span className="text-slate-500">Working / Present:</span><span className="font-semibold">{payslip.workingDays ?? '-'}d / {payslip.presentDays ?? 0}d</span></div>
+                  <div className="flex justify-between"><span className="text-slate-500">LOP Days / Deduction:</span><span className="font-semibold text-rose-600">{payslip.lopDays ?? 0}d (-{formatINR(payslip.lopDeduction || 0)})</span></div>
+                  <div className="flex justify-between"><span className="text-slate-500">Approved Overtime:</span><span className="font-semibold text-emerald-600">{payslip.overtimeHours ?? 0}h (+{formatINR(payslip.overtimePay || 0)})</span></div>
+                </div>
+              )}
               <div className="flex justify-between py-2.5 px-3 bg-indigo-50 rounded-xl font-black text-sm text-indigo-700"><span>Net Payable:</span><span>{formatINR(payslip.netPayable)}</span></div>
             </div>
             <div className="flex flex-wrap justify-end gap-2">

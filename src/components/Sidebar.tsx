@@ -2,11 +2,14 @@ import React from 'react';
 import {
   LayoutDashboard, Users, UserCheck, Package, Wrench, FileText, ShoppingCart,
   CreditCard, Wallet, Receipt, PieChart, ShieldCheck, Settings, Layers,
-  FolderTree, Landmark, BookOpen, X, UserCog, Truck, ChevronRight
+  FolderTree, Landmark, BookOpen, X, UserCog, Truck, ChevronRight, CalendarCheck2
 } from 'lucide-react';
 import AppLogo from './AppLogo';
+import { User } from '../types';
+import { canAccessModule } from '../utils/rbac';
 
 interface SidebarProps {
+  user?: User | null;
   activeModule: string;
   setActiveModule: (mod: string) => void;
   mobileOpen: boolean;
@@ -30,18 +33,22 @@ const MENU_ITEMS = [
   { id: 'gst', label: 'GST Reports & Tax', icon: Receipt },
   { id: 'inventory', label: 'Stock Movements', icon: Layers },
   { id: 'staff', label: 'Staff & Payroll', icon: FolderTree },
+  { id: 'attendance', label: 'Staff Attendance', icon: CalendarCheck2 },
   { id: 'team-users', label: 'Team & Users', icon: UserCog },
   { id: 'reports', label: 'Financial Reports', icon: PieChart },
   { id: 'audit-logs', label: 'Audit Logs', icon: ShieldCheck }
 ];
 
 export default function Sidebar({
+  user,
   activeModule,
   setActiveModule,
   mobileOpen,
   setMobileOpen,
   collapsed
 }: SidebarProps) {
+  const visibleMenuItems = MENU_ITEMS.filter((item) => !user || canAccessModule(user, item.id));
+  const canViewSettings = !user || canAccessModule(user, 'settings');
   const handleSelect = (id: string) => {
     setActiveModule(id);
     setMobileOpen(false);
@@ -129,15 +136,17 @@ export default function Sidebar({
           </button>
         </div>
 
-        {/* Evenly Distributed Clean Light Navigation (Zero empty bottom gap, zero visible scrollbar) */}
-        <nav className="flex-1 min-h-0 px-3 py-2.5 flex flex-col justify-between gap-0.5 overflow-y-auto no-scrollbar">
-          {MENU_ITEMS.map((item) => renderItem(item))}
+        {/* Role-Filtered Clean Light Navigation */}
+        <nav className="flex-1 min-h-0 px-3 py-2 flex flex-col gap-0.5 overflow-y-auto no-scrollbar">
+          {visibleMenuItems.map((item) => renderItem(item))}
         </nav>
 
-        {/* Pinned Clean Bottom Business Settings Anchor */}
-        <div className="px-3 py-2.5 border-t border-slate-100 bg-slate-50/60 shrink-0">
-          {renderItem({ id: 'settings', label: 'Business Settings', icon: Settings })}
-        </div>
+        {/* Pinned Clean Bottom Business Settings Anchor (Only if permitted) */}
+        {canViewSettings && (
+          <div className="px-3 py-2.5 border-t border-slate-100 bg-slate-50/60 shrink-0">
+            {renderItem({ id: 'settings', label: 'Business Settings', icon: Settings })}
+          </div>
+        )}
       </aside>
     </>
   );
