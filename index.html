@@ -2,17 +2,48 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>My Google AI Studio App</title>
-    <meta name="description" content="An application built with Google AI Studio." />
-    <meta property="og:title" content="My Google AI Studio App" />
-    <meta property="og:description" content="An application built with Google AI Studio." />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>BizERP Pro — Business ERP &amp; GST Accounting</title>
+    <meta
+      name="description"
+      content="Complete professional business ERP, GST billing, inventory management, customer/supplier ledgers, payroll, and double-entry accounting suite."
+    />
+    <meta name="theme-color" content="#FFFFFF" />
+    <meta name="color-scheme" content="light" />
+    <meta name="application-name" content="BizERP Pro" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="BizERP Pro" />
+    <meta name="mobile-web-app-capable" content="yes" />
+
+    <!-- Icons & PWA Manifest -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192x192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.json" />
+
+    <!-- Open Graph -->
+    <meta property="og:title" content="BizERP Pro — Business ERP & GST Accounting" />
+    <meta
+      property="og:description"
+      content="Complete professional business ERP, GST billing, inventory, ledgers, and financial reporting suite."
+    />
     <meta property="og:type" content="website" />
-    <meta name="twitter:card" content="summary_large_image" />
+    <meta property="og:image" content="/icons/icon-512x512.png" />
+    <meta name="twitter:card" content="summary" />
   </head>
-  <body>
-    <div id="root"></div>
+  <body class="bg-[#F4F7FB] text-slate-900 antialiased selection:bg-indigo-100 selection:text-indigo-900">
+    <div id="root">
+      <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,sans-serif;color:#64748b;font-size:13px;font-weight:600;">
+        Loading BizERP Pro...
+      </div>
+    </div>
+    <script>
+      window.addEventListener('vite:preloadError', function () {
+        window.location.reload();
+      });
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

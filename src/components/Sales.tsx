@@ -1,343 +1,478 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../services/api';
-import { Customer, Product, Service, Sale } from '../types';
-import { FileText, Plus, Trash2, Printer, CheckCircle, Search } from 'lucide-react';
+import { Customer, Product, Service, Sale, Settings } from '../types';
+import { Plus, Trash2, CheckCircle, Search, Edit2, Eye, Download, X, RotateCcw, FileDown } from 'lucide-react';
+import { useUI } from './ToastContext';
+import PageLoader from './PageLoader';
+import { exportToCsv } from '../utils/exportCsv';
+import { exportInvoicePdf, exportTablePdf, pdfMoney } from '../utils/exportPdf';
+import { formatINR, formatDate } from '../utils/format';
+import AppLogo from './AppLogo';
+import TablePagination, { usePagination } from './TablePagination';
+
+interface DraftItem {
+  itemType: 'Product' | 'Service';
+  id: string;
+  name: string;
+  hsnCode: string;
+  quantity: number;
+  unit: string;
+  price: number;
+  discount: number;
+  gstRate: number;
+}
 
 export default function Sales() {
+  const { notify, confirmAction } = useUI();
   const [sales, setSales] = useState<Sale[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [services, setServices] = useState<Service[]>([]);
-  const [showCreate, setShowCreate] = useState(false);
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'Paid' | 'Partial' | 'Unpaid'>('ALL');
+  const [methodFilter, setMethodFilter] = useState('ALL');
+  const [sortBy, setSortBy] = useState<'date_desc' | 'date_asc' | 'total_desc' | 'due_desc'>('date_desc');
+  const [showModal, setShowModal] = useState(false);
+  const [editingSale, setEditingSale] = useState<Sale | null>(null);
   const [selectedInvoice, setSelectedInvoice] = useState<Sale | null>(null);
 
-  // Form state
   const [customerId, setCustomerId] = useState('');
-  const [items, setItems] = useState<Array<{ itemType: 'Product' | 'Service'; id: string; name: string; hsnCode: string; quantity: number; unit: string; price: number; discount: number; gstRate: number }>>([]);
-  const [amountPaid, setAmountPaid] = useState(0);
+  const [items, setItems] = useState<DraftItem[]>([]);
+  const [amountPaid, setAmountPaid] = useState<string>('');
   const [paymentMethod, setPaymentMethod] = useState('Cash');
   const [notes, setNotes] = useState('');
 
   const loadData = () => {
-    Promise.all([api.getSales(), api.getCustomers(), api.getProducts(), api.getServices()])
-      .then(([s, c, p, sv]) => {
+    setLoading(true);
+    Promise.all([api.getSales(), api.getCustomers(), api.getProducts(), api.getServices(), api.getSettings()])
+      .then(([s, c, p, sv, st]) => {
         setSales(s);
         setCustomers(c);
         setProducts(p);
         setServices(sv);
+        setSettings(st);
       })
-      .catch(err => console.error(err));
+      .catch((err) => notify(err.message || 'Failed to load sales', 'error'))
+      .finally(() => setLoading(false));
   };
 
   useEffect(() => { loadData(); }, []);
 
+  const resetForm = () => {
+    setEditingSale(null);
+    setCustomerId('');
+    setItems([]);
+    setAmountPaid('');
+    setPaymentMethod('Cash');
+    setNotes('');
+  };
+
+  const openCreate = () => { resetForm(); setShowModal(true); };
+
+  const openEdit = (sale: Sale) => {
+    setEditingSale(sale);
+    setCustomerId(sale.customerId);
+    setItems(sale.items.map((it) => ({
+      itemType: it.itemType, id: it.productId || it.serviceId || '', name: it.itemName,
+      hsnCode: it.hsnCode || '', quantity: it.quantity, unit: it.unit || 'Pcs',
+      price: it.price, discount: it.discount || 0, gstRate: it.gstRate
+    })));
+    setAmountPaid(String(sale.amountPaid));
+    setPaymentMethod(sale.paymentMethod);
+    setNotes(sale.notes || '');
+    setShowModal(true);
+  };
+
   const addItem = (type: 'Product' | 'Service', id: string) => {
     if (type === 'Product') {
-      const p = products.find(prod => prod._id === id);
-      if (p) {
-        setItems([...items, { itemType: 'Product', id: p._id, name: p.name, hsnCode: p.hsnCode || '8517', quantity: 1, unit: p.unit, price: p.sellingPrice, discount: 0, gstRate: p.gstRate }]);
-      }
+      const p = products.find((prod) => prod._id === id);
+      if (p) setItems((prev) => [...prev, { itemType: 'Product', id: p._id, name: p.name, hsnCode: p.hsnCode || '8517', quantity: 1, unit: p.unit, price: p.sellingPrice, discount: 0, gstRate: p.gstRate }]);
     } else {
-      const s = services.find(srv => srv._id === id);
-      if (s) {
-        setItems([...items, { itemType: 'Service', id: s._id, name: s.name, hsnCode: '9987', quantity: 1, unit: 'Nos', price: s.price, discount: 0, gstRate: s.gstRate }]);
-      }
+      const s = services.find((srv) => srv._id === id);
+      if (s) setItems((prev) => [...prev, { itemType: 'Service', id: s._id, name: s.name, hsnCode: '9987', quantity: 1, unit: 'Nos', price: s.price, discount: 0, gstRate: s.gstRate }]);
     }
   };
 
-  const updateItemQty = (index: number, qty: number) => {
-    const updated = [...items];
-    updated[index].quantity = Math.max(1, qty);
-    setItems(updated);
+  const updateItemField = (index: number, field: keyof DraftItem, val: number) => {
+    setItems((prev) => prev.map((item, i) => (i === index ? { ...item, [field]: Math.max(0, val) } : item)));
   };
 
-  const updateItemPrice = (index: number, price: number) => {
-    const updated = [...items];
-    updated[index].price = Math.max(0, price);
-    setItems(updated);
-  };
+  const subtotal = items.reduce((sum, item) => sum + Math.max(0, item.quantity * item.price - item.discount), 0);
+  const totalDiscount = items.reduce((sum, item) => sum + (item.discount || 0), 0);
+  const totalTax = items.reduce((sum, item) => sum + (Math.max(0, item.quantity * item.price - item.discount) * item.gstRate) / 100, 0);
+  const grandTotal = Number((subtotal + totalTax).toFixed(2));
 
-  const removeItem = (index: number) => {
-    setItems(items.filter((_, i) => i !== index));
-  };
-
-  // Calculations
-  const subtotal = items.reduce((sum, item) => sum + (item.quantity * item.price - item.discount), 0);
-  const totalTax = items.reduce((sum, item) => {
-    const taxable = (item.quantity * item.price - item.discount);
-    return sum + (taxable * item.gstRate) / 100;
-  }, 0);
-  const grandTotal = subtotal + totalTax;
-
-  const handleCreateSale = async (e: React.FormEvent) => {
+  const handleSaveSale = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!customerId) { alert('Please select a customer'); return; }
-    if (items.length === 0) { alert('Please add at least one product or service'); return; }
+    if (!customerId) { notify('Please select a customer', 'warning'); return; }
+    if (items.length === 0) { notify('Please add at least one product or service', 'warning'); return; }
 
-    const formattedItems = items.map(item => {
-      const taxable = item.quantity * item.price - item.discount;
+    const formattedItems = items.map((item) => {
+      const taxable = Math.max(0, item.quantity * item.price - item.discount);
       const tax = (taxable * item.gstRate) / 100;
       return {
-        productId: item.itemType === 'Product' ? item.id : undefined,
-        serviceId: item.itemType === 'Service' ? item.id : undefined,
-        itemType: item.itemType,
-        itemName: item.name,
-        hsnCode: item.hsnCode,
-        quantity: item.quantity,
-        unit: item.unit,
-        price: item.price,
-        discount: item.discount,
-        gstRate: item.gstRate,
-        taxableAmount: taxable,
-        cgst: tax / 2,
-        sgst: tax / 2,
-        igst: 0,
-        totalAmount: taxable + tax
+        productId: item.itemType === 'Product' && item.id ? item.id : undefined,
+        serviceId: item.itemType === 'Service' && item.id ? item.id : undefined,
+        itemType: item.itemType, itemName: item.name, hsnCode: item.hsnCode,
+        quantity: Math.max(1, item.quantity), unit: item.unit, price: item.price, discount: item.discount, gstRate: item.gstRate,
+        taxableAmount: Number(taxable.toFixed(2)), cgst: Number((tax / 2).toFixed(2)), sgst: Number((tax / 2).toFixed(2)), igst: 0,
+        totalAmount: Number((taxable + tax).toFixed(2))
       };
     });
 
+    const parsedPaid = amountPaid === '' ? (paymentMethod === 'Credit' ? 0 : grandTotal) : Math.min(grandTotal, Math.max(0, Number(amountPaid)));
+    const payload = {
+      customerId, items: formattedItems, subtotal: Number(subtotal.toFixed(2)), totalDiscount: Number(totalDiscount.toFixed(2)),
+      totalTax: Number(totalTax.toFixed(2)), cgstTotal: Number((totalTax / 2).toFixed(2)), sgstTotal: Number((totalTax / 2).toFixed(2)),
+      igstTotal: 0, grandTotal, amountPaid: parsedPaid, paymentMethod, notes
+    };
+
     try {
-      await api.createSale({
-        customerId,
-        items: formattedItems,
-        subtotal,
-        totalDiscount: 0,
-        totalTax,
-        cgstTotal: totalTax / 2,
-        sgstTotal: totalTax / 2,
-        igstTotal: 0,
-        grandTotal,
-        amountPaid: amountPaid === 0 ? grandTotal : amountPaid,
-        paymentMethod,
-        notes
-      });
-      setShowCreate(false);
-      setItems([]);
-      setAmountPaid(0);
-      setNotes('');
+      if (editingSale) {
+        await api.updateSale(editingSale._id, payload);
+        notify(`Invoice ${editingSale.invoiceNumber} updated!`, 'success');
+      } else {
+        await api.createSale(payload);
+        notify('Sales invoice created!', 'success');
+      }
+      setShowModal(false);
+      resetForm();
       loadData();
-      alert('Sales invoice created successfully & inventory/ledger updated!');
-    } catch (err: any) {
-      alert(err.message || 'Failed to create sale');
-    }
+    } catch (err: any) { notify(err.message || 'Failed to save sale', 'error'); }
   };
 
+  const handleMarkPaid = async (sale: Sale) => {
+    try {
+      await api.updateSale(sale._id, { amountPaid: sale.grandTotal, paymentMethod: sale.paymentMethod === 'Credit' ? 'Cash' : sale.paymentMethod });
+      notify(`Invoice ${sale.invoiceNumber} marked Paid!`, 'success');
+      loadData();
+    } catch (err: any) { notify(err.message || 'Failed to mark paid', 'error'); }
+  };
+
+  const handleDeleteSale = async (sale: Sale) => {
+    const ok = await confirmAction({
+      title: `Delete Invoice ${sale.invoiceNumber}?`,
+      message: 'Restores sold product stock and reverses customer/cash balances.',
+      confirmLabel: 'Delete Invoice',
+      danger: true
+    });
+    if (!ok) return;
+    try {
+      await api.deleteSale(sale._id);
+      notify(`Invoice ${sale.invoiceNumber} deleted`, 'success');
+      loadData();
+    } catch (err: any) { notify(err.message || 'Delete failed', 'error'); }
+  };
+
+  const paymentMethods = useMemo(() => Array.from(new Set(sales.map((s) => s.paymentMethod).filter(Boolean))), [sales]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = sales.filter((s) => {
+      const matchesSearch =
+        !q ||
+        s.invoiceNumber.toLowerCase().includes(q) ||
+        s.customerName.toLowerCase().includes(q) ||
+        (s.customerGstin || '').toLowerCase().includes(q);
+      const matchesStatus = statusFilter === 'ALL' || s.paymentStatus === statusFilter;
+      const matchesMethod = methodFilter === 'ALL' || s.paymentMethod === methodFilter;
+      return matchesSearch && matchesStatus && matchesMethod;
+    });
+    return [...list].sort((a, b) => {
+      if (sortBy === 'date_asc') return new Date(a.invoiceDate).getTime() - new Date(b.invoiceDate).getTime();
+      if (sortBy === 'total_desc') return b.grandTotal - a.grandTotal;
+      if (sortBy === 'due_desc') return b.balanceDue - a.balanceDue;
+      return new Date(b.invoiceDate).getTime() - new Date(a.invoiceDate).getTime();
+    });
+  }, [sales, search, statusFilter, methodFilter, sortBy]);
+
+  const pagination = usePagination(filtered, 10);
+  const hasFilters = Boolean(search || statusFilter !== 'ALL' || methodFilter !== 'ALL' || sortBy !== 'date_desc');
+  const resetFilters = () => {
+    setSearch('');
+    setStatusFilter('ALL');
+    setMethodFilter('ALL');
+    setSortBy('date_desc');
+  };
+
+  const totalBilled = filtered.reduce((sum, s) => sum + s.grandTotal, 0);
+  const totalCollected = filtered.reduce((sum, s) => sum + s.amountPaid, 0);
+  const totalDue = filtered.reduce((sum, s) => sum + s.balanceDue, 0);
+  const totalGst = filtered.reduce((sum, s) => sum + s.totalTax, 0);
+
+  const handleExport = () => {
+    exportToCsv(
+      'sales-invoices',
+      ['Invoice #', 'Date', 'Customer', 'Method', 'Subtotal', 'GST', 'Grand Total', 'Paid', 'Balance Due', 'Status'],
+      filtered.map((s) => [s.invoiceNumber, formatDate(s.invoiceDate), s.customerName, s.paymentMethod, s.subtotal, s.totalTax, s.grandTotal, s.amountPaid, s.balanceDue, s.paymentStatus])
+    );
+    notify('Sales exported as CSV', 'info');
+  };
+
+  const handleExportPdf = () => {
+    exportTablePdf({
+      filename: 'sales-invoices-report',
+      title: 'Sales & GST Invoices',
+      subtitle: `${filtered.length} Invoices`,
+      summary: [
+        { label: 'Total Billed', value: pdfMoney(totalBilled, false) },
+        { label: 'Collected', value: pdfMoney(totalCollected, false) },
+        { label: 'Receivable Due', value: pdfMoney(totalDue, false) },
+        { label: 'Output GST', value: pdfMoney(totalGst, false) }
+      ],
+      columns: ['Invoice #', 'Date', 'Customer', 'Method', 'Grand Total', 'Paid', 'Due', 'Status'],
+      rows: filtered.map((s) => [
+        s.invoiceNumber,
+        formatDate(s.invoiceDate),
+        s.customerName,
+        s.paymentMethod,
+        pdfMoney(s.grandTotal),
+        pdfMoney(s.amountPaid),
+        pdfMoney(s.balanceDue),
+        s.paymentStatus
+      ]),
+      rightAlignCols: [4, 5, 6],
+      settings
+    });
+    notify('Sales PDF downloaded', 'success');
+  };
+
+  if (loading) {
+    return <PageLoader label="sales & invoices" variant="table" />;
+  }
+
   return (
-    <div className="p-8 space-y-6 bg-slate-50 dark:bg-slate-950 min-h-screen">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold text-slate-800 dark:text-white flex items-center gap-2">
-            <FileText className="w-6 h-6 text-blue-600" /> Sales & GST Invoicing
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">Create tax invoices, manage bill payments, and print GST receipts.</p>
+    <div className="p-3 sm:p-4 lg:p-5 space-y-3.5 w-full">
+      {/* 4-Col KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="erp-card px-4 py-3">
+          <p className="text-[11px] font-bold text-slate-500">Total Billed ({filtered.length})</p>
+          <p className="text-lg sm:text-xl font-black text-slate-900 mt-0.5">{formatINR(totalBilled)}</p>
         </div>
-        <button
-          onClick={() => setShowCreate(true)}
-          className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-medium transition shadow-md shadow-blue-600/30 flex items-center gap-2 self-start"
-        >
-          <Plus className="w-4 h-4" /> Create Sales Invoice
-        </button>
+        <div className="erp-card px-4 py-3">
+          <p className="text-[11px] font-bold text-slate-500">Collected</p>
+          <p className="text-lg sm:text-xl font-black text-emerald-700 mt-0.5">{formatINR(totalCollected)}</p>
+        </div>
+        <div className="erp-card px-4 py-3">
+          <p className="text-[11px] font-bold text-slate-500">Receivable Due</p>
+          <p className="text-lg sm:text-xl font-black text-rose-600 mt-0.5">{formatINR(totalDue)}</p>
+        </div>
+        <div className="erp-card px-4 py-3">
+          <p className="text-[11px] font-bold text-slate-500">Output GST</p>
+          <p className="text-lg sm:text-xl font-black text-sky-700 mt-0.5">{formatINR(totalGst)}</p>
+        </div>
       </div>
 
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs p-6">
+      {/* Unified Toolbar + Table Card */}
+      <div className="erp-card overflow-hidden">
+        <div className="px-4 py-3 border-b border-slate-100 flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2 flex-1">
+            <div className="relative w-full sm:w-64">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search invoice # or customer..." className="input-light pl-9" />
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {(['ALL', 'Paid', 'Partial', 'Unpaid'] as const).map((st) => (
+                <button key={st} onClick={() => setStatusFilter(st)} className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${statusFilter === st ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>
+                  {st}
+                </button>
+              ))}
+            </div>
+            <select value={methodFilter} onChange={(e) => setMethodFilter(e.target.value)} className="select-compact">
+              <option value="ALL">All Methods</option>
+              {paymentMethods.map((m) => <option key={m} value={m}>{m}</option>)}
+            </select>
+            <select value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="select-compact">
+              <option value="date_desc">Sort: Newest</option>
+              <option value="date_asc">Sort: Oldest</option>
+              <option value="total_desc">Highest Total</option>
+              <option value="due_desc">Highest Due</option>
+            </select>
+            {hasFilters && (
+              <button onClick={resetFilters} className="px-2.5 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50 rounded-lg flex items-center gap-1 transition">
+                <RotateCcw className="w-3 h-3" /> Reset
+              </button>
+            )}
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button onClick={handleExport} className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold flex items-center gap-1.5">
+              <Download className="w-3.5 h-3.5" /> CSV
+            </button>
+            <button onClick={handleExportPdf} className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold flex items-center gap-1.5">
+              <FileDown className="w-3.5 h-3.5 text-indigo-600" /> PDF
+            </button>
+            <button onClick={openCreate} className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold shadow-xs flex items-center gap-1.5">
+              <Plus className="w-3.5 h-3.5" /> New Invoice
+            </button>
+          </div>
+        </div>
+
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
-                <th className="pb-3 font-semibold">Invoice # & Date</th>
-                <th className="pb-3 font-semibold">Customer</th>
-                <th className="pb-3 font-semibold">Grand Total</th>
-                <th className="pb-3 font-semibold">Amount Paid</th>
-                <th className="pb-3 font-semibold">Balance Due</th>
-                <th className="pb-3 font-semibold">Payment Status</th>
-                <th className="pb-3 font-semibold text-right">Actions</th>
+          <table className="w-full text-left text-xs min-w-[720px]">
+            <thead className="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500 border-b border-slate-200/80">
+              <tr>
+                <th className="py-2.5 px-4 font-bold">Invoice # &amp; Date</th>
+                <th className="py-2.5 px-3 font-bold">Customer</th>
+                <th className="py-2.5 px-3 font-bold text-right">Grand Total</th>
+                <th className="py-2.5 px-3 font-bold text-right">Paid</th>
+                <th className="py-2.5 px-3 font-bold text-right">Balance Due</th>
+                <th className="py-2.5 px-3 font-bold">Status</th>
+                <th className="py-2.5 px-4 font-bold text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {sales.length > 0 ? (
-                sales.map(s => (
-                  <tr key={s._id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
-                    <td className="py-3.5">
-                      <div className="font-bold text-blue-600">{s.invoiceNumber}</div>
-                      <div className="text-[10px] text-slate-400">{new Date(s.invoiceDate).toLocaleDateString()}</div>
+            <tbody className="divide-y divide-slate-100">
+              {loading ? (
+                <tr><td colSpan={7} className="py-8 text-center text-slate-500">Loading invoices...</td></tr>
+              ) : pagination.paginatedItems.length > 0 ? (
+                pagination.paginatedItems.map((s) => (
+                  <tr key={s._id} className="hover:bg-slate-50/80 transition">
+                    <td className="py-2.5 px-4">
+                      <span className="font-bold text-indigo-600 block">{s.invoiceNumber}</span>
+                      <span className="text-[10px] text-slate-400">{formatDate(s.invoiceDate)} • {s.paymentMethod}</span>
                     </td>
-                    <td className="py-3.5 font-semibold text-slate-800 dark:text-white">{s.customerName}</td>
-                    <td className="py-3.5 font-bold text-slate-800 dark:text-white">₹{s.grandTotal.toLocaleString('en-IN')}</td>
-                    <td className="py-3.5 font-medium text-emerald-600">₹{s.amountPaid.toLocaleString('en-IN')}</td>
-                    <td className="py-3.5 font-medium text-rose-600">₹{s.balanceDue.toLocaleString('en-IN')}</td>
-                    <td className="py-3.5">
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${s.paymentStatus === 'Paid' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
+                    <td className="py-2.5 px-3 font-semibold text-slate-800">{s.customerName}</td>
+                    <td className="py-2.5 px-3 text-right font-bold text-slate-900">{formatINR(s.grandTotal)}</td>
+                    <td className="py-2.5 px-3 text-right font-semibold text-emerald-600">{formatINR(s.amountPaid)}</td>
+                    <td className="py-2.5 px-3 text-right font-semibold text-rose-600">{formatINR(s.balanceDue)}</td>
+                    <td className="py-2.5 px-3">
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        s.paymentStatus === 'Paid' ? 'bg-emerald-100 text-emerald-700' : s.paymentStatus === 'Partial' ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-700'
+                      }`}>
                         {s.paymentStatus}
                       </span>
                     </td>
-                    <td className="py-3.5 text-right">
-                      <button
-                        onClick={() => setSelectedInvoice(s)}
-                        className="px-3 py-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-300 transition"
-                      >
-                        View Bill
-                      </button>
+                    <td className="py-2.5 px-4 text-right">
+                      <div className="inline-flex items-center gap-0.5">
+                        {s.paymentStatus !== 'Paid' && (
+                          <button onClick={() => handleMarkPaid(s)} title="Mark Paid" className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg"><CheckCircle className="w-3.5 h-3.5" /></button>
+                        )}
+                        <button onClick={() => setSelectedInvoice(s)} title="View Invoice" className="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded-lg"><Eye className="w-3.5 h-3.5" /></button>
+                        <button onClick={() => { exportInvoicePdf(s, settings); notify(`Downloaded ${s.invoiceNumber}.pdf`, 'success'); }} title="Download PDF" className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg"><FileDown className="w-3.5 h-3.5" /></button>
+                        <button onClick={() => openEdit(s)} title="Edit" className="p-1.5 text-sky-600 hover:bg-sky-50 rounded-lg"><Edit2 className="w-3.5 h-3.5" /></button>
+                        <button onClick={() => handleDeleteSale(s)} title="Delete" className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg"><Trash2 className="w-3.5 h-3.5" /></button>
+                      </div>
                     </td>
                   </tr>
                 ))
               ) : (
-                <tr><td colSpan={7} className="py-6 text-center text-slate-500">No sales invoices generated yet.</td></tr>
+                <tr><td colSpan={7} className="py-8 text-center text-slate-500">No matching sales invoices found.</td></tr>
               )}
             </tbody>
           </table>
         </div>
+        <TablePagination
+          page={pagination.page}
+          totalPages={pagination.totalPages}
+          pageSize={pagination.pageSize}
+          totalItems={pagination.totalItems}
+          onPageChange={pagination.setPage}
+          onPageSizeChange={pagination.setPageSize}
+        />
       </div>
 
-      {/* Create Sale Modal */}
-      {showCreate && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-4xl w-full p-6 border border-slate-200 dark:border-slate-800 shadow-2xl my-8">
-            <h3 className="text-lg font-bold text-slate-800 dark:text-white mb-4">Create New GST Sales Invoice</h3>
-            <form onSubmit={handleCreateSale} className="space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {/* Create / Edit Modal */}
+      {showModal && (
+        <div className="fixed inset-0 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-4xl w-full border border-slate-200 shadow-2xl my-auto max-h-[92dvh] flex flex-col overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+              <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+                {editingSale ? `Edit Invoice ${editingSale.invoiceNumber}` : 'Create GST Sales Invoice'}
+              </h3>
+              <button onClick={() => setShowModal(false)} className="p-1 text-slate-400 hover:text-slate-700"><X className="w-4 h-4" /></button>
+            </div>
+
+            <form onSubmit={handleSaveSale} className="p-5 space-y-4 overflow-y-auto">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-xs font-medium text-slate-500 mb-1">Select Customer *</label>
-                  <select
-                    required
-                    value={customerId}
-                    onChange={e => setCustomerId(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm"
-                  >
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Customer *</label>
+                  <select required value={customerId} onChange={(e) => setCustomerId(e.target.value)} className="input-light">
                     <option value="">-- Choose Customer --</option>
-                    {customers.map(c => <option key={c._id} value={c._id}>{c.name} ({c.phone})</option>)}
+                    {customers.map((c) => <option key={c._id} value={c._id}>{c.name} ({c.phone})</option>)}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-500 mb-1">Payment Method</label>
-                  <select
-                    value={paymentMethod}
-                    onChange={e => setPaymentMethod(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm"
-                  >
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Payment Method</label>
+                  <select value={paymentMethod} onChange={(e) => { setPaymentMethod(e.target.value); if (e.target.value === 'Credit') setAmountPaid('0'); }} className="input-light">
                     <option value="Cash">Cash</option>
                     <option value="Bank Transfer">Bank Transfer</option>
                     <option value="UPI">UPI / GPay</option>
-                    <option value="Card">Credit/Debit Card</option>
+                    <option value="Card">Card</option>
+                    <option value="Cheque">Cheque</option>
                     <option value="Credit">Credit (Pay Later)</option>
                   </select>
                 </div>
               </div>
 
-              {/* Add item selectors */}
-              <div className="p-4 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-3">
-                <p className="text-xs font-bold text-slate-700 dark:text-slate-300">Add Products or Services to Bill</p>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <select
-                    onChange={e => { if (e.target.value) { addItem('Product', e.target.value); e.target.value = ''; } }}
-                    className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs"
-                    defaultValue=""
-                  >
-                    <option value="">+ Add Product from Inventory</option>
-                    {products.map(p => <option key={p._id} value={p._id}>{p.name} (Stock: {p.currentStock}) - ₹{p.sellingPrice}</option>)}
-                  </select>
-
-                  <select
-                    onChange={e => { if (e.target.value) { addItem('Service', e.target.value); e.target.value = ''; } }}
-                    className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs"
-                    defaultValue=""
-                  >
-                    <option value="">+ Add Service</option>
-                    {services.map(s => <option key={s._id} value={s._id}>{s.name} - ₹{s.price}</option>)}
-                  </select>
-                </div>
+              <div className="p-3.5 bg-indigo-50/50 rounded-xl border border-indigo-100 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <select onChange={(e) => { if (e.target.value) { addItem('Product', e.target.value); e.target.value = ''; } }} className="input-light bg-white" defaultValue="">
+                  <option value="">+ Add Product from Inventory</option>
+                  {products.map((p) => <option key={p._id} value={p._id}>{p.name} (Stock: {p.currentStock}) — {formatINR(p.sellingPrice)}</option>)}
+                </select>
+                <select onChange={(e) => { if (e.target.value) { addItem('Service', e.target.value); e.target.value = ''; } }} className="input-light bg-white" defaultValue="">
+                  <option value="">+ Add Service</option>
+                  {services.map((s) => <option key={s._id} value={s._id}>{s.name} — {formatINR(s.price)}</option>)}
+                </select>
               </div>
 
-              {/* Items Table */}
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
-                      <th className="pb-2">Item Name</th>
-                      <th className="pb-2">Qty</th>
-                      <th className="pb-2">Price (₹)</th>
-                      <th className="pb-2">GST %</th>
-                      <th className="pb-2">Total (₹)</th>
-                      <th className="pb-2 text-right">Action</th>
+              <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                <table className="w-full text-left text-xs min-w-[540px]">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-500">
+                    <tr>
+                      <th className="py-2 px-3">Item</th>
+                      <th className="py-2 px-2">Qty</th>
+                      <th className="py-2 px-2">Price (₹)</th>
+                      <th className="py-2 px-2">Disc (₹)</th>
+                      <th className="py-2 px-2">GST</th>
+                      <th className="py-2 px-2">Total</th>
+                      <th className="py-2 px-3 text-right">Del</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {items.length > 0 ? (
-                      items.map((it, idx) => {
-                        const taxable = it.quantity * it.price - it.discount;
-                        const tax = (taxable * it.gstRate) / 100;
-                        const total = taxable + tax;
-                        return (
-                          <tr key={idx}>
-                            <td className="py-2.5 font-bold text-slate-800 dark:text-white">{it.name}</td>
-                            <td className="py-2.5">
-                              <input
-                                type="number"
-                                min={1}
-                                value={it.quantity}
-                                onChange={e => updateItemQty(idx, Number(e.target.value))}
-                                className="w-16 px-2 py-1 bg-slate-100 dark:bg-slate-800 rounded text-xs"
-                              />
-                            </td>
-                            <td className="py-2.5">
-                              <input
-                                type="number"
-                                value={it.price}
-                                onChange={e => updateItemPrice(idx, Number(e.target.value))}
-                                className="w-24 px-2 py-1 bg-slate-100 dark:bg-slate-800 rounded text-xs"
-                              />
-                            </td>
-                            <td className="py-2.5">{it.gstRate}%</td>
-                            <td className="py-2.5 font-bold">₹{total.toFixed(2)}</td>
-                            <td className="py-2.5 text-right">
-                              <button type="button" onClick={() => removeItem(idx)} className="text-red-500 hover:text-red-700">
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })
-                    ) : (
-                      <tr><td colSpan={6} className="py-4 text-center text-slate-500">No items added to invoice yet.</td></tr>
+                  <tbody className="divide-y divide-slate-100">
+                    {items.length > 0 ? items.map((it, idx) => {
+                      const taxable = Math.max(0, it.quantity * it.price - it.discount);
+                      const total = taxable + (taxable * it.gstRate) / 100;
+                      return (
+                        <tr key={idx}>
+                          <td className="py-2 px-3 font-bold text-slate-800">{it.name}</td>
+                          <td className="py-2 px-2"><input type="number" min={1} value={it.quantity} onChange={(e) => updateItemField(idx, 'quantity', Math.max(1, Number(e.target.value)))} className="w-16 px-2 py-1 bg-slate-50 border border-slate-200 rounded text-xs" /></td>
+                          <td className="py-2 px-2"><input type="number" min={0} value={it.price} onChange={(e) => updateItemField(idx, 'price', Number(e.target.value))} className="w-24 px-2 py-1 bg-slate-50 border border-slate-200 rounded text-xs" /></td>
+                          <td className="py-2 px-2"><input type="number" min={0} value={it.discount} onChange={(e) => updateItemField(idx, 'discount', Number(e.target.value))} className="w-20 px-2 py-1 bg-slate-50 border border-slate-200 rounded text-xs" /></td>
+                          <td className="py-2 px-2">{it.gstRate}%</td>
+                          <td className="py-2 px-2 font-bold text-indigo-700">{formatINR(total, true)}</td>
+                          <td className="py-2 px-3 text-right"><button type="button" onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))} className="text-rose-500 p-1 hover:bg-rose-50 rounded"><Trash2 className="w-3.5 h-3.5" /></button></td>
+                        </tr>
+                      );
+                    }) : (
+                      <tr><td colSpan={7} className="py-5 text-center text-slate-400">Select a product or service above to add line items.</td></tr>
                     )}
                   </tbody>
                 </table>
               </div>
 
-              {/* Totals & Payment */}
-              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center pt-4 border-t border-slate-200 dark:border-slate-800 gap-4">
-                <div className="space-y-1 text-xs">
-                  <p>Subtotal: <span className="font-bold">₹{subtotal.toFixed(2)}</span></p>
-                  <p>Total GST (CGST + SGST): <span className="font-bold text-emerald-600">₹{totalTax.toFixed(2)}</span></p>
-                  <p className="text-base font-extrabold text-slate-800 dark:text-white">Grand Total: ₹{grandTotal.toFixed(2)}</p>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Notes</label>
+                  <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} className="input-light" placeholder="Payment terms, delivery notes..." />
                 </div>
-
-                <div className="w-full sm:w-auto flex items-center gap-3">
-                  <div>
-                    <label className="block text-[10px] text-slate-500 mb-1">Amount Paid (₹)</label>
-                    <input
-                      type="number"
-                      value={amountPaid}
-                      onChange={e => setAmountPaid(Number(e.target.value))}
-                      className="px-3 py-2 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm w-36"
-                      placeholder={String(grandTotal)}
-                    />
+                <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-1.5 text-xs">
+                  <div className="flex justify-between"><span className="text-slate-500">Subtotal:</span><span className="font-bold">{formatINR(subtotal, true)}</span></div>
+                  <div className="flex justify-between"><span className="text-slate-500">Total GST:</span><span className="font-bold text-emerald-600">{formatINR(totalTax, true)}</span></div>
+                  <div className="flex justify-between text-sm font-black border-t border-slate-200 pt-1.5"><span>Grand Total:</span><span>{formatINR(grandTotal, true)}</span></div>
+                  <div className="pt-1.5 flex items-center gap-2">
+                    <input type="number" min={0} max={grandTotal} step="0.01" value={amountPaid} onChange={(e) => setAmountPaid(e.target.value)} placeholder={`Paid (${grandTotal})`} className="input-light bg-white flex-1" />
+                    <button type="button" onClick={() => setAmountPaid(String(grandTotal))} className="px-2.5 py-1.5 bg-emerald-100 text-emerald-700 rounded-lg text-[11px] font-bold">Full</button>
+                    <button type="button" onClick={() => setAmountPaid('0')} className="px-2.5 py-1.5 bg-rose-100 text-rose-700 rounded-lg text-[11px] font-bold">Unpaid</button>
                   </div>
                 </div>
               </div>
 
-              <div className="flex justify-end gap-3 mt-6">
-                <button
-                  type="button"
-                  onClick={() => setShowCreate(false)}
-                  className="px-4 py-2 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 rounded-xl text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-medium shadow-md shadow-blue-600/30"
-                >
-                  Save & Generate Invoice
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg text-xs font-bold">Cancel</button>
+                <button type="submit" className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold">
+                  {editingSale ? 'Update Invoice' : 'Save & Generate Invoice'}
                 </button>
               </div>
             </form>
@@ -345,73 +480,63 @@ export default function Sales() {
         </div>
       )}
 
-      {/* Invoice View Modal */}
+      {/* Responsive Invoice Preview Modal with jsPDF Download */}
       {selectedInvoice && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <div className="bg-white text-slate-800 rounded-2xl max-w-2xl w-full p-8 shadow-2xl relative my-8">
-            <div className="flex justify-between items-start border-b pb-4 mb-6">
-              <div>
-                <h2 className="text-xl font-black text-blue-600">TAX INVOICE</h2>
-                <p className="text-xs text-slate-500">BizERP Pro Enterprise Suite</p>
+        <div className="fixed inset-0 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-2xl w-full p-4 sm:p-6 border border-slate-200 shadow-2xl my-auto max-h-[92dvh] overflow-y-auto">
+            <div className="flex flex-col sm:flex-row justify-between items-start gap-3 border-b border-slate-200 pb-4 mb-4">
+              <div className="flex items-center gap-3 min-w-0">
+                <AppLogo size="md" />
+                <div className="min-w-0">
+                  <h2 className="text-base sm:text-lg font-black text-indigo-600">TAX INVOICE</h2>
+                  <p className="text-xs font-bold text-slate-800 truncate">{settings?.businessName || 'BizERP Pro'}</p>
+                  <p className="text-[11px] text-slate-500">{settings?.address}</p>
+                  {settings?.gstin && <p className="text-[10px] font-mono text-slate-500">GSTIN: {settings.gstin}</p>}
+                </div>
               </div>
-              <div className="text-right">
-                <p className="text-sm font-bold">{selectedInvoice.invoiceNumber}</p>
-                <p className="text-xs text-slate-500">{new Date(selectedInvoice.invoiceDate).toLocaleDateString()}</p>
-              </div>
-            </div>
-
-            <div className="mb-6 text-xs space-y-1">
-              <p className="font-semibold">Billed To: <span className="font-normal">{selectedInvoice.customerName}</span></p>
-              <p className="font-semibold">Payment Method: <span className="font-normal">{selectedInvoice.paymentMethod}</span></p>
-              <p className="font-semibold">Status: <span className="font-normal">{selectedInvoice.paymentStatus}</span></p>
-            </div>
-
-            <table className="w-full text-left text-xs mb-6 border-collapse">
-              <thead>
-                <tr className="border-b bg-slate-100">
-                  <th className="p-2">Item</th>
-                  <th className="p-2">Qty</th>
-                  <th className="p-2">Rate</th>
-                  <th className="p-2">GST</th>
-                  <th className="p-2 text-right">Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {selectedInvoice.items.map((it, idx) => (
-                  <tr key={idx} className="border-b">
-                    <td className="p-2 font-medium">{it.itemName}</td>
-                    <td className="p-2">{it.quantity} {it.unit}</td>
-                    <td className="p-2">₹{it.price}</td>
-                    <td className="p-2">{it.gstRate}%</td>
-                    <td className="p-2 text-right font-bold">₹{it.totalAmount.toFixed(2)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-
-            <div className="flex justify-end text-xs space-y-1 mb-8">
-              <div className="w-64 space-y-1">
-                <div className="flex justify-between"><span>Subtotal:</span><span>₹{selectedInvoice.subtotal.toFixed(2)}</span></div>
-                <div className="flex justify-between"><span>Total GST:</span><span>₹{selectedInvoice.totalTax.toFixed(2)}</span></div>
-                <div className="flex justify-between text-sm font-bold border-t pt-1"><span>Grand Total:</span><span>₹{selectedInvoice.grandTotal.toFixed(2)}</span></div>
-                <div className="flex justify-between text-emerald-600 font-semibold"><span>Amount Paid:</span><span>₹{selectedInvoice.amountPaid.toFixed(2)}</span></div>
-                <div className="flex justify-between text-rose-600 font-semibold"><span>Balance Due:</span><span>₹{selectedInvoice.balanceDue.toFixed(2)}</span></div>
+              <div className="sm:text-right shrink-0">
+                <p className="text-sm font-black">{selectedInvoice.invoiceNumber}</p>
+                <p className="text-xs text-slate-500">{formatDate(selectedInvoice.invoiceDate)}</p>
+                <span className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${selectedInvoice.paymentStatus === 'Paid' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
+                  {selectedInvoice.paymentStatus}
+                </span>
               </div>
             </div>
-
-            <div className="flex justify-end gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4 p-3 bg-slate-50 rounded-xl text-xs">
+              <div><p className="text-[10px] font-bold uppercase text-slate-400">Billed To</p><p className="font-bold text-slate-900">{selectedInvoice.customerName}</p>{selectedInvoice.customerGstin && <p className="font-mono text-[10px] text-slate-500">GSTIN: {selectedInvoice.customerGstin}</p>}</div>
+              <div className="sm:text-right"><p className="text-[10px] font-bold uppercase text-slate-400">Payment Mode</p><p className="font-bold">{selectedInvoice.paymentMethod}</p></div>
+            </div>
+            <div className="overflow-x-auto mb-4 border border-slate-200/80 rounded-xl">
+              <table className="w-full text-left text-xs min-w-[440px]">
+                <thead className="bg-slate-50 text-slate-600 border-b border-slate-200"><tr><th className="p-2.5">Item</th><th className="p-2.5">Qty</th><th className="p-2.5 text-right">Rate</th><th className="p-2.5 text-center">GST</th><th className="p-2.5 text-right">Total</th></tr></thead>
+                <tbody className="divide-y divide-slate-100">
+                  {selectedInvoice.items.map((it, idx) => (
+                    <tr key={idx}><td className="p-2.5 font-semibold text-slate-800">{it.itemName}</td><td className="p-2.5">{it.quantity} {it.unit}</td><td className="p-2.5 text-right">{formatINR(it.price)}</td><td className="p-2.5 text-center">{it.gstRate}%</td><td className="p-2.5 text-right font-bold text-slate-900">{formatINR(it.totalAmount, true)}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="flex justify-end mb-4">
+              <div className="w-full sm:w-64 bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-1 text-xs">
+                <div className="flex justify-between"><span>Subtotal:</span><span>{formatINR(selectedInvoice.subtotal, true)}</span></div>
+                <div className="flex justify-between"><span>GST:</span><span>{formatINR(selectedInvoice.totalTax, true)}</span></div>
+                <div className="flex justify-between font-black text-sm border-t border-slate-200 pt-1"><span>Grand Total:</span><span>{formatINR(selectedInvoice.grandTotal, true)}</span></div>
+                <div className="flex justify-between text-emerald-600 font-bold"><span>Paid:</span><span>{formatINR(selectedInvoice.amountPaid, true)}</span></div>
+                <div className="flex justify-between text-rose-600 font-bold"><span>Balance Due:</span><span>{formatINR(selectedInvoice.balanceDue, true)}</span></div>
+              </div>
+            </div>
+            {settings?.invoiceFooter && <p className="text-[11px] text-slate-500 text-center border-t border-slate-100 pt-3 mb-4">{settings.invoiceFooter}</p>}
+            <div className="flex flex-wrap justify-end gap-2">
               <button
-                onClick={() => window.print()}
-                className="px-4 py-2 bg-slate-800 text-white rounded-xl text-xs font-semibold flex items-center gap-2"
+                onClick={() => {
+                  exportInvoicePdf(selectedInvoice, settings);
+                  notify(`Downloaded ${selectedInvoice.invoiceNumber}.pdf`, 'success');
+                }}
+                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5"
               >
-                <Printer className="w-4 h-4" /> Print Invoice
+                <FileDown className="w-3.5 h-3.5" /> Download PDF
               </button>
-              <button
-                onClick={() => setSelectedInvoice(null)}
-                className="px-4 py-2 bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold"
-              >
-                Close
-              </button>
+              <button onClick={() => setSelectedInvoice(null)} className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold">Close</button>
             </div>
           </div>
         </div>

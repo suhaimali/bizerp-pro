@@ -1,1 +1,124 @@
 @import "tailwindcss";
+
+/* Enforce Pure Light Theme across all OS/browser preferences */
+@custom-variant dark (&:where(.never-dark, .never-dark *));
+
+:root {
+  color-scheme: light;
+  --app-bg: #f4f6f9;
+  --surface: #ffffff;
+  --surface-subtle: #f8fafc;
+  --border-color: #e2e8f0;
+  --brand-primary: #4f46e5;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    background-color: var(--app-bg);
+    color: var(--text-primary);
+    font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+    scroll-behavior: smooth;
+  }
+}
+
+/* Crisp light scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Put custom component classes inside @layer components so Tailwind utilities (pl-9, pr-9, etc.) ALWAYS take precedence! */
+@layer components {
+  .input-light {
+    width: 100%;
+    padding: 0.48rem 0.75rem;
+    background-color: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 0.6rem;
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+    color: #0f172a;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+  }
+  .input-light::placeholder {
+    color: #94a3b8;
+  }
+  .input-light:hover {
+    border-color: #94a3b8;
+  }
+  .input-light:focus {
+    outline: none;
+    background-color: #ffffff;
+    border-color: #4f46e5;
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+  }
+
+  .select-compact {
+    padding: 0.42rem 0.65rem;
+    background-color: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 0.6rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #334155;
+    transition: all 0.15s ease;
+  }
+  .select-compact:hover {
+    border-color: #94a3b8;
+    background-color: #ffffff;
+  }
+  .select-compact:focus {
+    outline: none;
+    background-color: #ffffff;
+    border-color: #4f46e5;
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+  }
+
+  .erp-card {
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.875rem;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  }
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+  }
+  aside,
+  header,
+  .no-print {
+    display: none !important;
+  }
+  main {
+    overflow: visible !important;
+    height: auto !important;
+  }
+}

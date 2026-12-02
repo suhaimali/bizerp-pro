@@ -1,185 +1,389 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../services/api';
-import { Employee, Salary } from '../types';
-import { FolderTree, Plus, Users, DollarSign } from 'lucide-react';
+import { Employee, Salary, Settings } from '../types';
+import { Plus, Search, Edit2, Trash2, CheckCircle2, Eye, Download, X, Wallet, RotateCcw, FileDown } from 'lucide-react';
+import { useUI } from './ToastContext';
+import PageLoader from './PageLoader';
+import { exportToCsv } from '../utils/exportCsv';
+import { exportPayslipPdf, exportTablePdf, pdfMoney } from '../utils/exportPdf';
+import { formatINR } from '../utils/format';
+import TablePagination, { usePagination } from './TablePagination';
 
 export default function Staff() {
+  const { notify, confirmAction } = useUI();
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [salaries, setSalaries] = useState<Salary[]>([]);
-  const [showModal, setShowModal] = useState(false);
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<'staff' | 'payroll'>('staff');
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [monthFilter, setMonthFilter] = useState('ALL');
+  const [sortBy, setSortBy] = useState<'default' | 'amount_desc' | 'amount_asc'>('default');
 
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [designation, setDesignation] = useState('Sales Executive');
-  const [salary, setSalary] = useState(25000);
+  const [showEmpModal, setShowEmpModal] = useState(false);
+  const [editingEmp, setEditingEmp] = useState<Employee | null>(null);
+  const [empForm, setEmpForm] = useState({ name: '', phone: '', email: '', address: '', designation: 'Sales Executive', salary: 25000, status: 'Active' as 'Active' | 'Inactive' });
+
+  const [showSalModal, setShowSalModal] = useState(false);
+  const [editingSal, setEditingSal] = useState<Salary | null>(null);
+  const [payslip, setPayslip] = useState<Salary | null>(null);
+  const [salForm, setSalForm] = useState({ employeeId: '', month: '2026-12', basicSalary: 25000, allowances: 0, deductions: 0, status: 'Pending' as 'Paid' | 'Pending' });
 
   const loadData = () => {
-    Promise.all([api.getEmployees(), api.getSalaries()])
-      .then(([emp, sal]) => {
-        setEmployees(emp);
-        setSalaries(sal);
-      })
-      .catch(err => console.error(err));
+    setLoading(true);
+    Promise.all([api.getEmployees(), api.getSalaries(), api.getSettings()])
+      .then(([emp, sal, st]) => { setEmployees(emp); setSalaries(sal); setSettings(st); })
+      .catch((err) => notify(err.message || 'Load failed', 'error'))
+      .finally(() => setLoading(false));
   };
 
   useEffect(() => { loadData(); }, []);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const openCreateEmp = () => { setEditingEmp(null); setEmpForm({ name: '', phone: '', email: '', address: '', designation: 'Sales Executive', salary: 25000, status: 'Active' }); setShowEmpModal(true); };
+  const openEditEmp = (e: Employee) => { setEditingEmp(e); setEmpForm({ name: e.name, phone: e.phone, email: e.email || '', address: e.address || '', designation: e.designation, salary: e.salary, status: e.status }); setShowEmpModal(true); };
+
+  const handleSaveEmp = async (ev: React.FormEvent) => {
+    ev.preventDefault();
     try {
-      await api.createEmployee({ name, phone, email, designation, salary, status: 'Active' });
-      setShowModal(false);
-      setName('');
-      setPhone('');
-      setEmail('');
-      loadData();
-      alert('Employee added successfully!');
-    } catch (err: any) {
-      alert(err.message || 'Failed to save employee');
-    }
+      if (editingEmp) { await api.updateEmployee(editingEmp._id, empForm); notify('Employee updated!', 'success'); }
+      else { await api.createEmployee(empForm); notify('Employee added!', 'success'); }
+      setShowEmpModal(false); loadData();
+    } catch (err: any) { notify(err.message || 'Save failed', 'error'); }
   };
 
+  const handleDeleteEmp = async (e: Employee) => {
+    const ok = await confirmAction({ title: `Remove "${e.name}"?`, message: 'Employee record will be permanently deleted.', confirmLabel: 'Delete', danger: true });
+    if (!ok) return;
+    try { await api.deleteEmployee(e._id); notify('Employee deleted', 'success'); loadData(); }
+    catch (err: any) { notify(err.message || 'Delete failed', 'error'); }
+  };
+
+  const openCreateSal = () => {
+    setEditingSal(null);
+    const first = employees[0];
+    setSalForm({ employeeId: first?._id || '', month: new Date().toISOString().slice(0, 7), basicSalary: first?.salary || 25000, allowances: 0, deductions: 0, status: 'Pending' });
+    setShowSalModal(true);
+  };
+
+  const openEditSal = (s: Salary) => {
+    setEditingSal(s);
+    const empId = typeof s.employeeId === 'object' ? s.employeeId?._id : s.employeeId;
+    setSalForm({ employeeId: empId || '', month: s.month, basicSalary: s.basicSalary, allowances: s.allowances, deductions: s.deductions, status: s.status });
+    setShowSalModal(true);
+  };
+
+  const handleSaveSal = async (ev: React.FormEvent) => {
+    ev.preventDefault();
+    if (!salForm.employeeId) { notify('Select an employee', 'warning'); return; }
+    try {
+      if (editingSal) { await api.updateSalary(editingSal._id, salForm); notify('Payroll updated!', 'success'); }
+      else { await api.createSalary(salForm); notify('Salary slip generated!', 'success'); }
+      setShowSalModal(false); loadData();
+    } catch (err: any) { notify(err.message || 'Save failed', 'error'); }
+  };
+
+  const handleToggleSalaryPaid = async (s: Salary) => {
+    try { await api.updateSalary(s._id, { status: s.status === 'Paid' ? 'Pending' : 'Paid' }); notify(`Marked ${s.status === 'Paid' ? 'Pending' : 'Paid'}`, 'success'); loadData(); }
+    catch (err: any) { notify(err.message || 'Update failed', 'error'); }
+  };
+
+  const handleDeleteSal = async (s: Salary) => {
+    const ok = await confirmAction({ title: `Delete ${s.employeeName}'s ${s.month} salary?`, message: 'Removes this payroll record.', confirmLabel: 'Delete', danger: true });
+    if (!ok) return;
+    try { await api.deleteSalary(s._id); notify('Payroll deleted', 'success'); loadData(); }
+    catch (err: any) { notify(err.message || 'Delete failed', 'error'); }
+  };
+
+  const months = useMemo(() => Array.from(new Set(salaries.map((s) => s.month).filter(Boolean))).sort().reverse(), [salaries]);
+
+  const filteredEmps = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = employees.filter((e) => {
+      const mSearch = !q || `${e.name} ${e.designation} ${e.phone} ${e.email || ''}`.toLowerCase().includes(q);
+      const mStatus = statusFilter === 'ALL' || e.status === statusFilter;
+      return mSearch && mStatus;
+    });
+    return [...list].sort((a, b) => {
+      if (sortBy === 'amount_desc') return b.salary - a.salary;
+      if (sortBy === 'amount_asc') return a.salary - b.salary;
+      return a.name.localeCompare(b.name);
+    });
+  }, [employees, search, statusFilter, sortBy]);
+
+  const filteredSals = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = salaries.filter((s) => {
+      const mSearch = !q || `${s.employeeName} ${s.month}`.toLowerCase().includes(q);
+      const mStatus = statusFilter === 'ALL' || s.status === statusFilter;
+      const mMonth = monthFilter === 'ALL' || s.month === monthFilter;
+      return mSearch && mStatus && mMonth;
+    });
+    return [...list].sort((a, b) => {
+      if (sortBy === 'amount_desc') return b.netPayable - a.netPayable;
+      if (sortBy === 'amount_asc') return a.netPayable - b.netPayable;
+      return b.month.localeCompare(a.month);
+    });
+  }, [salaries, search, statusFilter, monthFilter, sortBy]);
+
+  const empPage = usePagination(filteredEmps, 10);
+  const salPage = usePagination(filteredSals, 10);
+  const activePage = tab === 'staff' ? empPage : salPage;
+
+  const hasFilters = Boolean(search || statusFilter !== 'ALL' || (tab === 'payroll' && monthFilter !== 'ALL') || sortBy !== 'default');
+  const resetFilters = () => {
+    setSearch('');
+    setStatusFilter('ALL');
+    setMonthFilter('ALL');
+    setSortBy('default');
+  };
+
+  const handleExport = () => {
+    if (tab === 'staff') exportToCsv('employees', ['Name', 'Phone', 'Email', 'Designation', 'Salary', 'Status'], filteredEmps.map((e) => [e.name, e.phone, e.email || '', e.designation, e.salary, e.status]));
+    else exportToCsv('payroll', ['Employee', 'Month', 'Basic', 'Allowances', 'Deductions', 'Net', 'Status'], filteredSals.map((s) => [s.employeeName, s.month, s.basicSalary, s.allowances, s.deductions, s.netPayable, s.status]));
+    notify('Exported as CSV', 'info');
+  };
+
+  const handleExportPdf = () => {
+    if (tab === 'staff') {
+      exportTablePdf({
+        filename: 'employees-directory',
+        title: 'Employees Directory',
+        subtitle: `${filteredEmps.length} Employees`,
+        columns: ['Name', 'Phone', 'Email', 'Designation', 'Monthly Salary', 'Status'],
+        rows: filteredEmps.map((e) => [e.name, e.phone, e.email || '—', e.designation, pdfMoney(e.salary), e.status]),
+        rightAlignCols: [4],
+        settings
+      });
+    } else {
+      exportTablePdf({
+        filename: 'payroll-report',
+        title: 'Staff Payroll Register',
+        subtitle: `${filteredSals.length} Salary Slips`,
+        columns: ['Employee', 'Month', 'Basic', 'Allowances', 'Deductions', 'Net Payable', 'Status'],
+        rows: filteredSals.map((s) => [
+          s.employeeName, s.month, pdfMoney(s.basicSalary), pdfMoney(s.allowances), pdfMoney(s.deductions), pdfMoney(s.netPayable), s.status
+        ]),
+        rightAlignCols: [2, 3, 4, 5],
+        settings
+      });
+    }
+    notify('Staff PDF downloaded', 'success');
+  };
+
+  const netPreview = Number(salForm.basicSalary || 0) + Number(salForm.allowances || 0) - Number(salForm.deductions || 0);
+
+  if (loading) {
+    return <PageLoader label="staff & payroll" variant="table" />;
+  }
+
   return (
-    <div className="p-8 space-y-6 bg-slate-50 dark:bg-slate-950 min-h-screen">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold text-slate-800 dark:text-white flex items-center gap-2">
-            <FolderTree className="w-6 h-6 text-amber-600" /> Staff & Payroll Management
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">Manage employee records, designations, monthly salaries, and staff disbursements.</p>
-        </div>
-        <button
-          onClick={() => setShowModal(true)}
-          className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-sm font-medium transition shadow-md shadow-amber-600/30 flex items-center gap-2 self-start"
-        >
-          <Plus className="w-4 h-4" /> Add New Employee
-        </button>
+    <div className="p-3 sm:p-4 lg:p-5 space-y-3.5 w-full">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="erp-card px-4 py-3"><p className="text-[11px] font-bold text-slate-500">Active Employees</p><p className="text-lg sm:text-xl font-black text-slate-900 mt-0.5">{employees.filter((e) => e.status === 'Active').length} / {employees.length}</p></div>
+        <div className="erp-card px-4 py-3"><p className="text-[11px] font-bold text-slate-500">Monthly Payroll Budget</p><p className="text-lg sm:text-xl font-black text-amber-600 mt-0.5">{formatINR(employees.filter((e) => e.status === 'Active').reduce((s, e) => s + e.salary, 0))}</p></div>
+        <div className="erp-card px-4 py-3"><p className="text-[11px] font-bold text-slate-500">Pending Salary Payouts</p><p className="text-lg sm:text-xl font-black text-rose-600 mt-0.5">{formatINR(salaries.filter((s) => s.status === 'Pending').reduce((s, x) => s + x.netPayable, 0))}</p></div>
       </div>
 
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs p-6">
-        <div className="flex gap-4 mb-6 border-b border-slate-200 dark:border-slate-800 pb-3">
-          <button
-            onClick={() => setTab('staff')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition ${tab === 'staff' ? 'bg-amber-600 text-white shadow' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
-          >
-            Employees ({employees.length})
-          </button>
-          <button
-            onClick={() => setTab('payroll')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition ${tab === 'payroll' ? 'bg-amber-600 text-white shadow' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
-          >
-            Payroll History ({salaries.length})
-          </button>
+      <div className="erp-card overflow-hidden">
+        <div className="px-4 py-3 border-b border-slate-100 flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2 flex-1">
+            <div className="flex gap-1">
+              <button onClick={() => { setTab('staff'); setStatusFilter('ALL'); setMonthFilter('ALL'); }} className={`px-3 py-1.5 rounded-lg text-xs font-bold ${tab === 'staff' ? 'bg-amber-500 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>Employees ({employees.length})</button>
+              <button onClick={() => { setTab('payroll'); setStatusFilter('ALL'); }} className={`px-3 py-1.5 rounded-lg text-xs font-bold ${tab === 'payroll' ? 'bg-amber-500 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>Payroll ({salaries.length})</button>
+            </div>
+            <div className="relative w-full sm:w-56">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search staff, role, month..." className="input-light pl-9" />
+            </div>
+            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="select-compact">
+              <option value="ALL">All Status</option>
+              {tab === 'staff' ? (
+                <>
+                  <option value="Active">Active</option>
+                  <option value="Inactive">Inactive</option>
+                </>
+              ) : (
+                <>
+                  <option value="Paid">Paid</option>
+                  <option value="Pending">Pending</option>
+                </>
+              )}
+            </select>
+            {tab === 'payroll' && (
+              <select value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)} className="select-compact">
+                <option value="ALL">All Months</option>
+                {months.map((m) => <option key={m} value={m}>{m}</option>)}
+              </select>
+            )}
+            <select value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="select-compact">
+              <option value="default">Sort: Default</option>
+              <option value="amount_desc">Salary: High–Low</option>
+              <option value="amount_asc">Salary: Low–High</option>
+            </select>
+            {hasFilters && (
+              <button onClick={resetFilters} className="px-2.5 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50 rounded-lg flex items-center gap-1 transition">
+                <RotateCcw className="w-3 h-3" /> Reset
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button onClick={handleExport} className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold flex items-center gap-1.5"><Download className="w-3.5 h-3.5" /> CSV</button>
+            <button onClick={handleExportPdf} className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold flex items-center gap-1.5"><FileDown className="w-3.5 h-3.5 text-amber-600" /> PDF</button>
+            <button onClick={openCreateSal} className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg text-xs font-bold flex items-center gap-1.5"><Wallet className="w-3.5 h-3.5" /> Run Payroll</button>
+            <button onClick={openCreateEmp} className="px-3.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold shadow-xs flex items-center gap-1.5"><Plus className="w-3.5 h-3.5" /> Add Employee</button>
+          </div>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
-                <th className="pb-3 font-semibold">Employee Name</th>
-                <th className="pb-3 font-semibold">Phone / Email</th>
-                <th className="pb-3 font-semibold">Designation</th>
-                <th className="pb-3 font-semibold">Monthly Salary</th>
-                <th className="pb-3 font-semibold">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {tab === 'staff' ? (
-                employees.length > 0 ? (
-                  employees.map(e => (
-                    <tr key={e._id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
-                      <td className="py-3.5 font-bold text-slate-800 dark:text-white">{e.name}</td>
-                      <td className="py-3.5">
-                        <div className="text-slate-700 dark:text-slate-300">{e.phone}</div>
-                        <div className="text-[10px] text-slate-400">{e.email || 'N/A'}</div>
-                      </td>
-                      <td className="py-3.5 text-slate-600 dark:text-slate-300">{e.designation}</td>
-                      <td className="py-3.5 font-bold text-amber-600">₹{e.salary.toLocaleString('en-IN')}</td>
-                      <td className="py-3.5">
-                        <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-full text-[10px] font-semibold">{e.status}</span>
-                      </td>
-                    </tr>
-                  ))
-                ) : (
-                  <tr><td colSpan={5} className="py-6 text-center text-slate-500">No employees found.</td></tr>
-                )
-              ) : (
-                salaries.length > 0 ? (
-                  salaries.map(s => (
-                    <tr key={s._id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
-                      <td className="py-3.5 font-bold text-slate-800 dark:text-white">{s.employeeName}</td>
-                      <td className="py-3.5 font-mono text-slate-500">{s.month}</td>
-                      <td className="py-3.5">₹{s.basicSalary.toLocaleString('en-IN')}</td>
-                      <td className="py-3.5 font-bold text-emerald-600">₹{s.netPayable.toLocaleString('en-IN')}</td>
-                      <td className="py-3.5"><span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-full text-[10px] font-semibold">{s.status}</span></td>
-                    </tr>
-                  ))
-                ) : (
-                  <tr><td colSpan={5} className="py-6 text-center text-slate-500">No payroll records found.</td></tr>
-                )
-              )}
-            </tbody>
-          </table>
+          {tab === 'staff' ? (
+            <table className="w-full text-left text-xs min-w-[660px]">
+              <thead className="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500 border-b border-slate-200/80">
+                <tr><th className="py-2.5 px-4 font-bold">Employee</th><th className="py-2.5 px-3 font-bold">Contact</th><th className="py-2.5 px-3 font-bold">Designation</th><th className="py-2.5 px-3 font-bold text-right">Monthly Salary</th><th className="py-2.5 px-3 font-bold">Status</th><th className="py-2.5 px-4 font-bold text-right">Actions</th></tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {loading ? <tr><td colSpan={6} className="py-8 text-center text-slate-500">Loading...</td></tr> : empPage.paginatedItems.length > 0 ? empPage.paginatedItems.map((e) => (
+                  <tr key={e._id} className="hover:bg-slate-50/80">
+                    <td className="py-2.5 px-4 font-bold text-slate-900">{e.name}</td>
+                    <td className="py-2.5 px-3"><span className="font-medium text-slate-700 block">{e.phone}</span><span className="text-[10px] text-slate-400">{e.email || '—'}</span></td>
+                    <td className="py-2.5 px-3 text-slate-600">{e.designation}</td>
+                    <td className="py-2.5 px-3 text-right font-extrabold text-amber-600">{formatINR(e.salary)}</td>
+                    <td className="py-2.5 px-3"><span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${e.status === 'Active' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>{e.status}</span></td>
+                    <td className="py-2.5 px-4 text-right">
+                      <div className="inline-flex items-center gap-0.5">
+                        <button onClick={() => openEditEmp(e)} className="p-1.5 text-sky-600 hover:bg-sky-50 rounded-lg"><Edit2 className="w-3.5 h-3.5" /></button>
+                        <button onClick={() => handleDeleteEmp(e)} className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg"><Trash2 className="w-3.5 h-3.5" /></button>
+                      </div>
+                    </td>
+                  </tr>
+                )) : (
+                  <tr><td colSpan={6} className="py-8 text-center text-slate-500">No matching employees found.</td></tr>
+                )}
+              </tbody>
+            </table>
+          ) : (
+            <table className="w-full text-left text-xs min-w-[700px]">
+              <thead className="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500 border-b border-slate-200/80">
+                <tr><th className="py-2.5 px-4 font-bold">Employee</th><th className="py-2.5 px-3 font-bold">Month</th><th className="py-2.5 px-3 font-bold text-right">Basic</th><th className="py-2.5 px-3 font-bold">Allow / Ded</th><th className="py-2.5 px-3 font-bold text-right">Net Payable</th><th className="py-2.5 px-3 font-bold">Status</th><th className="py-2.5 px-4 font-bold text-right">Actions</th></tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {salPage.paginatedItems.length > 0 ? salPage.paginatedItems.map((s) => (
+                  <tr key={s._id} className="hover:bg-slate-50/80">
+                    <td className="py-2.5 px-4 font-bold text-slate-900">{s.employeeName}</td>
+                    <td className="py-2.5 px-3 font-mono text-slate-600">{s.month}</td>
+                    <td className="py-2.5 px-3 text-right">{formatINR(s.basicSalary)}</td>
+                    <td className="py-2.5 px-3 text-[11px]"><span className="text-emerald-600 font-semibold">+{formatINR(s.allowances)}</span> / <span className="text-rose-600 font-semibold">-{formatINR(s.deductions)}</span></td>
+                    <td className="py-2.5 px-3 text-right font-extrabold text-emerald-700">{formatINR(s.netPayable)}</td>
+                    <td className="py-2.5 px-3"><span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${s.status === 'Paid' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>{s.status}</span></td>
+                    <td className="py-2.5 px-4 text-right">
+                      <div className="inline-flex items-center gap-0.5">
+                        <button onClick={() => handleToggleSalaryPaid(s)} title="Toggle Paid" className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg"><CheckCircle2 className="w-3.5 h-3.5" /></button>
+                        <button onClick={() => setPayslip(s)} title="View Payslip" className="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded-lg"><Eye className="w-3.5 h-3.5" /></button>
+                        <button onClick={() => { exportPayslipPdf(s, settings); notify(`Downloaded payslip for ${s.employeeName}`, 'success'); }} title="Download Payslip PDF" className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg"><FileDown className="w-3.5 h-3.5" /></button>
+                        <button onClick={() => openEditSal(s)} className="p-1.5 text-sky-600 hover:bg-sky-50 rounded-lg"><Edit2 className="w-3.5 h-3.5" /></button>
+                        <button onClick={() => handleDeleteSal(s)} className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg"><Trash2 className="w-3.5 h-3.5" /></button>
+                      </div>
+                    </td>
+                  </tr>
+                )) : (
+                  <tr><td colSpan={7} className="py-8 text-center text-slate-500">No matching payroll records found.</td></tr>
+                )}
+              </tbody>
+            </table>
+          )}
         </div>
+        <TablePagination
+          page={activePage.page}
+          totalPages={activePage.totalPages}
+          pageSize={activePage.pageSize}
+          totalItems={activePage.totalItems}
+          onPageChange={activePage.setPage}
+          onPageSizeChange={activePage.setPageSize}
+        />
       </div>
 
-      {showModal && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-lg w-full p-6 border border-slate-200 dark:border-slate-800 shadow-2xl">
-            <h3 className="text-lg font-bold text-slate-800 dark:text-white mb-4">Add Employee</h3>
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-medium text-slate-500 mb-1">Employee Name *</label>
-                  <input
-                    type="text"
-                    required
-                    value={name}
-                    onChange={e => setName(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 border rounded-xl text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-500 mb-1">Phone *</label>
-                  <input
-                    type="text"
-                    required
-                    value={phone}
-                    onChange={e => setPhone(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 border rounded-xl text-sm"
-                  />
-                </div>
+      {showEmpModal && (
+        <div className="fixed inset-0 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-2xl max-w-lg w-full border border-slate-200 shadow-2xl">
+            <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50 rounded-t-2xl">
+              <h3 className="text-sm font-extrabold">{editingEmp ? 'Edit Employee' : 'Add Employee'}</h3>
+              <button onClick={() => setShowEmpModal(false)} className="p-1 text-slate-400"><X className="w-4 h-4" /></button>
+            </div>
+            <form onSubmit={handleSaveEmp} className="p-5 space-y-3.5">
+              <div className="grid grid-cols-2 gap-3.5">
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">Full Name *</label><input type="text" required value={empForm.name} onChange={(e) => setEmpForm({ ...empForm, name: e.target.value })} className="input-light" /></div>
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">Phone *</label><input type="text" required value={empForm.phone} onChange={(e) => setEmpForm({ ...empForm, phone: e.target.value })} className="input-light" /></div>
               </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-medium text-slate-500 mb-1">Designation</label>
-                  <input
-                    type="text"
-                    value={designation}
-                    onChange={e => setDesignation(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 border rounded-xl text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-500 mb-1">Monthly Salary (₹)</label>
-                  <input
-                    type="number"
-                    required
-                    value={salary}
-                    onChange={e => setSalary(Number(e.target.value))}
-                    className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 border rounded-xl text-sm"
-                  />
-                </div>
+              <div className="grid grid-cols-2 gap-3.5">
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">Email</label><input type="email" value={empForm.email} onChange={(e) => setEmpForm({ ...empForm, email: e.target.value })} className="input-light" /></div>
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">Designation *</label><input type="text" required value={empForm.designation} onChange={(e) => setEmpForm({ ...empForm, designation: e.target.value })} className="input-light" /></div>
               </div>
-
-              <div className="flex justify-end gap-3 mt-6">
-                <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 border rounded-xl text-sm">Cancel</button>
-                <button type="submit" className="px-5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-sm shadow">Save Employee</button>
+              <div className="grid grid-cols-2 gap-3.5">
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">Salary (₹) *</label><input type="number" min={0} required value={empForm.salary} onChange={(e) => setEmpForm({ ...empForm, salary: Number(e.target.value) })} className="input-light" /></div>
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">Status</label><select value={empForm.status} onChange={(e) => setEmpForm({ ...empForm, status: e.target.value as any })} className="input-light"><option value="Active">Active</option><option value="Inactive">Inactive</option></select></div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setShowEmpModal(false)} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg text-xs font-bold">Cancel</button>
+                <button type="submit" className="px-5 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold">{editingEmp ? 'Update' : 'Save'}</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {showSalModal && (
+        <div className="fixed inset-0 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-2xl max-w-lg w-full border border-slate-200 shadow-2xl">
+            <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50 rounded-t-2xl">
+              <h3 className="text-sm font-extrabold">{editingSal ? 'Edit Salary Slip' : 'Run Employee Payroll'}</h3>
+              <button onClick={() => setShowSalModal(false)} className="p-1 text-slate-400"><X className="w-4 h-4" /></button>
+            </div>
+            <form onSubmit={handleSaveSal} className="p-5 space-y-3.5">
+              <div className="grid grid-cols-2 gap-3.5">
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">Employee *</label><select required disabled={Boolean(editingSal)} value={salForm.employeeId} onChange={(e) => { const emp = employees.find((x) => x._id === e.target.value); setSalForm({ ...salForm, employeeId: e.target.value, basicSalary: emp ? emp.salary : salForm.basicSalary }); }} className="input-light"><option value="">-- Select --</option>{employees.map((e) => <option key={e._id} value={e._id}>{e.name}</option>)}</select></div>
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">Month *</label><input type="month" required value={salForm.month} onChange={(e) => setSalForm({ ...salForm, month: e.target.value })} className="input-light" /></div>
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">Basic (₹)</label><input type="number" min={0} required value={salForm.basicSalary} onChange={(e) => setSalForm({ ...salForm, basicSalary: Number(e.target.value) })} className="input-light" /></div>
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">Allowances</label><input type="number" min={0} value={salForm.allowances} onChange={(e) => setSalForm({ ...salForm, allowances: Number(e.target.value) })} className="input-light" /></div>
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">Deductions</label><input type="number" min={0} value={salForm.deductions} onChange={(e) => setSalForm({ ...salForm, deductions: Number(e.target.value) })} className="input-light" /></div>
+              </div>
+              <div className="grid grid-cols-2 gap-3.5 items-center">
+                <div><label className="block text-xs font-bold text-slate-600 mb-1">Status</label><select value={salForm.status} onChange={(e) => setSalForm({ ...salForm, status: e.target.value as any })} className="input-light"><option value="Pending">Pending</option><option value="Paid">Paid</option></select></div>
+                <div className="p-2.5 bg-emerald-50 rounded-xl border border-emerald-200 text-right"><p className="text-[10px] font-bold text-emerald-700 uppercase">Net Payable</p><p className="text-base font-black text-emerald-700">{formatINR(netPreview)}</p></div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setShowSalModal(false)} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg text-xs font-bold">Cancel</button>
+                <button type="submit" className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold">{editingSal ? 'Update' : 'Generate Slip'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {payslip && (
+        <div className="fixed inset-0 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 border border-slate-200 shadow-2xl space-y-3">
+            <div className="text-center border-b border-slate-200 pb-3"><h3 className="text-base font-black text-indigo-600">SALARY PAYSLIP</h3><p className="text-xs font-bold text-slate-500">Period: {payslip.month}</p></div>
+            <div className="space-y-1.5 text-xs">
+              <div className="flex justify-between py-1 border-b border-slate-100"><span className="text-slate-500">Employee:</span><span className="font-bold">{payslip.employeeName}</span></div>
+              <div className="flex justify-between py-1 border-b border-slate-100"><span className="text-slate-500">Basic:</span><span>{formatINR(payslip.basicSalary)}</span></div>
+              <div className="flex justify-between py-1 border-b border-slate-100"><span className="text-slate-500">Allowances:</span><span className="text-emerald-600">+{formatINR(payslip.allowances)}</span></div>
+              <div className="flex justify-between py-1 border-b border-slate-100"><span className="text-slate-500">Deductions:</span><span className="text-rose-600">-{formatINR(payslip.deductions)}</span></div>
+              <div className="flex justify-between py-2.5 px-3 bg-indigo-50 rounded-xl font-black text-sm text-indigo-700"><span>Net Payable:</span><span>{formatINR(payslip.netPayable)}</span></div>
+            </div>
+            <div className="flex flex-wrap justify-end gap-2">
+              <button
+                onClick={() => {
+                  exportPayslipPdf(payslip, settings);
+                  notify(`Downloaded payslip for ${payslip.employeeName}`, 'success');
+                }}
+                className="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5"
+              >
+                <FileDown className="w-3.5 h-3.5" /> Download PDF
+              </button>
+              <button onClick={() => setPayslip(null)} className="px-4 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold">Close</button>
+            </div>
           </div>
         </div>
       )}

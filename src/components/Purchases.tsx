@@ -1,288 +1,450 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../services/api';
-import { Supplier, Product, Purchase } from '../types';
-import { ShoppingCart, Plus, Trash2, Printer } from 'lucide-react';
+import { Supplier, Product, Purchase, Settings } from '../types';
+import { Plus, Trash2, Edit2, Eye, CheckCircle, Search, Download, X, RotateCcw, FileDown } from 'lucide-react';
+import { useUI } from './ToastContext';
+import PageLoader from './PageLoader';
+import { exportToCsv } from '../utils/exportCsv';
+import { exportPurchasePdf, exportTablePdf, pdfMoney } from '../utils/exportPdf';
+import { formatINR, formatDate } from '../utils/format';
+import TablePagination, { usePagination } from './TablePagination';
+
+interface DraftPurchaseItem {
+  productId: string;
+  name: string;
+  quantity: number;
+  purchaseRate: number;
+  gstRate: number;
+}
 
 export default function Purchases() {
+  const { notify, confirmAction } = useUI();
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
-  const [showCreate, setShowCreate] = useState(false);
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'Paid' | 'Partial' | 'Unpaid'>('ALL');
+  const [methodFilter, setMethodFilter] = useState('ALL');
+  const [sortBy, setSortBy] = useState<'date_desc' | 'date_asc' | 'total_desc' | 'due_desc'>('date_desc');
+  const [showModal, setShowModal] = useState(false);
+  const [editingPurchase, setEditingPurchase] = useState<Purchase | null>(null);
+  const [viewingPurchase, setViewingPurchase] = useState<Purchase | null>(null);
 
   const [supplierId, setSupplierId] = useState('');
   const [supplierBillNumber, setSupplierBillNumber] = useState('');
-  const [items, setItems] = useState<Array<{ productId: string; name: string; quantity: number; purchaseRate: number; gstRate: number }>>([]);
-  const [amountPaid, setAmountPaid] = useState(0);
+  const [items, setItems] = useState<DraftPurchaseItem[]>([]);
+  const [additionalCharges, setAdditionalCharges] = useState(0);
+  const [amountPaid, setAmountPaid] = useState<string>('');
   const [paymentMethod, setPaymentMethod] = useState('Cash');
   const [notes, setNotes] = useState('');
 
   const loadData = () => {
-    Promise.all([api.getPurchases(), api.getSuppliers(), api.getProducts()])
-      .then(([p, sup, prod]) => {
-        setPurchases(p);
-        setSuppliers(sup);
-        setProducts(prod);
-      })
-      .catch(err => console.error(err));
+    setLoading(true);
+    Promise.all([api.getPurchases(), api.getSuppliers(), api.getProducts(), api.getSettings()])
+      .then(([p, sup, prod, st]) => { setPurchases(p); setSuppliers(sup); setProducts(prod); setSettings(st); })
+      .catch((err) => notify(err.message || 'Failed to load purchases', 'error'))
+      .finally(() => setLoading(false));
   };
 
   useEffect(() => { loadData(); }, []);
 
+  const resetForm = () => {
+    setEditingPurchase(null); setSupplierId(''); setSupplierBillNumber(''); setItems([]);
+    setAdditionalCharges(0); setAmountPaid(''); setPaymentMethod('Cash'); setNotes('');
+  };
+
+  const openCreate = () => { resetForm(); setShowModal(true); };
+
+  const openEdit = (p: Purchase) => {
+    setEditingPurchase(p);
+    setSupplierId(p.supplierId);
+    setSupplierBillNumber(p.supplierBillNumber || '');
+    setItems(p.items.map((it) => ({ productId: it.productId, name: it.itemName, quantity: it.quantity, purchaseRate: it.purchaseRate, gstRate: it.gstRate })));
+    setAdditionalCharges(p.additionalCharges || 0);
+    setAmountPaid(String(p.amountPaid));
+    setPaymentMethod(p.paymentMethod);
+    setNotes(p.notes || '');
+    setShowModal(true);
+  };
+
   const addProductItem = (productId: string) => {
-    const p = products.find(prod => prod._id === productId);
-    if (p) {
-      setItems([...items, { productId: p._id, name: p.name, quantity: 1, purchaseRate: p.purchasePrice, gstRate: p.gstRate }]);
-    }
-  };
-
-  const updateQty = (index: number, q: number) => {
-    const updated = [...items];
-    updated[index].quantity = Math.max(1, q);
-    setItems(updated);
-  };
-
-  const updateRate = (index: number, r: number) => {
-    const updated = [...items];
-    updated[index].purchaseRate = Math.max(0, r);
-    setItems(updated);
+    const p = products.find((prod) => prod._id === productId);
+    if (p) setItems((prev) => [...prev, { productId: p._id, name: p.name, quantity: 1, purchaseRate: p.purchasePrice, gstRate: p.gstRate }]);
   };
 
   const subtotal = items.reduce((sum, item) => sum + item.quantity * item.purchaseRate, 0);
   const totalTax = items.reduce((sum, item) => sum + (item.quantity * item.purchaseRate * item.gstRate) / 100, 0);
-  const grandTotal = subtotal + totalTax;
+  const grandTotal = Number((subtotal + totalTax + Number(additionalCharges || 0)).toFixed(2));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!supplierId) { alert('Please select a supplier'); return; }
-    if (items.length === 0) { alert('Please add at least one product'); return; }
+    if (!supplierId) { notify('Please select a supplier', 'warning'); return; }
+    if (items.length === 0) { notify('Please add at least one product', 'warning'); return; }
 
-    const formattedItems = items.map(item => {
+    const formattedItems = items.map((item) => {
       const taxable = item.quantity * item.purchaseRate;
       const tax = (taxable * item.gstRate) / 100;
       return {
-        productId: item.productId,
-        itemName: item.name,
-        quantity: item.quantity,
-        purchaseRate: item.purchaseRate,
-        gstRate: item.gstRate,
-        taxableAmount: taxable,
-        totalAmount: taxable + tax
+        productId: item.productId, itemName: item.name, quantity: Math.max(1, item.quantity),
+        purchaseRate: item.purchaseRate, gstRate: item.gstRate, taxableAmount: Number(taxable.toFixed(2)),
+        totalAmount: Number((taxable + tax).toFixed(2))
       };
     });
 
+    const parsedPaid = amountPaid === '' ? (paymentMethod === 'Credit' ? 0 : grandTotal) : Math.min(grandTotal, Math.max(0, Number(amountPaid)));
+    const payload = {
+      supplierId, supplierBillNumber, items: formattedItems, subtotal: Number(subtotal.toFixed(2)),
+      totalTax: Number(totalTax.toFixed(2)), additionalCharges: Number(additionalCharges || 0),
+      grandTotal, amountPaid: parsedPaid, paymentMethod, notes
+    };
+
     try {
-      await api.createPurchase({
-        supplierId,
-        supplierBillNumber,
-        items: formattedItems,
-        subtotal,
-        totalTax,
-        additionalCharges: 0,
-        grandTotal,
-        amountPaid: amountPaid === 0 ? grandTotal : amountPaid,
-        paymentMethod,
-        notes
-      });
-      setShowCreate(false);
-      setItems([]);
-      setAmountPaid(0);
-      setSupplierBillNumber('');
-      loadData();
-      alert('Purchase recorded successfully, inventory increased & supplier ledger updated!');
-    } catch (err: any) {
-      alert(err.message || 'Failed to record purchase');
-    }
+      if (editingPurchase) {
+        await api.updatePurchase(editingPurchase._id, payload);
+        notify(`Purchase ${editingPurchase.purchaseInvoiceNumber} updated!`, 'success');
+      } else {
+        await api.createPurchase(payload);
+        notify('Purchase bill recorded!', 'success');
+      }
+      setShowModal(false); resetForm(); loadData();
+    } catch (err: any) { notify(err.message || 'Failed to save purchase', 'error'); }
   };
 
+  const handleMarkPaid = async (p: Purchase) => {
+    try {
+      await api.updatePurchase(p._id, { amountPaid: p.grandTotal, paymentMethod: p.paymentMethod === 'Credit' ? 'Bank Transfer' : p.paymentMethod });
+      notify(`Purchase ${p.purchaseInvoiceNumber} marked Paid!`, 'success');
+      loadData();
+    } catch (err: any) { notify(err.message || 'Update failed', 'error'); }
+  };
+
+  const handleDelete = async (p: Purchase) => {
+    const ok = await confirmAction({
+      title: `Delete Purchase ${p.purchaseInvoiceNumber}?`,
+      message: 'Reverses added stock and supplier payable balances.',
+      confirmLabel: 'Delete Purchase',
+      danger: true
+    });
+    if (!ok) return;
+    try {
+      await api.deletePurchase(p._id);
+      notify(`Purchase ${p.purchaseInvoiceNumber} deleted`, 'success');
+      loadData();
+    } catch (err: any) { notify(err.message || 'Delete failed', 'error'); }
+  };
+
+  const paymentMethods = useMemo(() => Array.from(new Set(purchases.map((p) => p.paymentMethod).filter(Boolean))), [purchases]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = purchases.filter((p) => {
+      const matchesSearch =
+        !q ||
+        p.purchaseInvoiceNumber.toLowerCase().includes(q) ||
+        p.supplierName.toLowerCase().includes(q) ||
+        (p.supplierBillNumber || '').toLowerCase().includes(q);
+      const matchesStatus = statusFilter === 'ALL' || p.paymentStatus === statusFilter;
+      const matchesMethod = methodFilter === 'ALL' || p.paymentMethod === methodFilter;
+      return matchesSearch && matchesStatus && matchesMethod;
+    });
+    return [...list].sort((a, b) => {
+      if (sortBy === 'date_asc') return new Date(a.purchaseDate).getTime() - new Date(b.purchaseDate).getTime();
+      if (sortBy === 'total_desc') return b.grandTotal - a.grandTotal;
+      if (sortBy === 'due_desc') return b.balanceDue - a.balanceDue;
+      return new Date(b.purchaseDate).getTime() - new Date(a.purchaseDate).getTime();
+    });
+  }, [purchases, search, statusFilter, methodFilter, sortBy]);
+
+  const pagination = usePagination(filtered, 10);
+  const hasFilters = Boolean(search || statusFilter !== 'ALL' || methodFilter !== 'ALL' || sortBy !== 'date_desc');
+  const resetFilters = () => {
+    setSearch('');
+    setStatusFilter('ALL');
+    setMethodFilter('ALL');
+    setSortBy('date_desc');
+  };
+
+  const handleExport = () => {
+    exportToCsv(
+      'purchase-bills',
+      ['Purchase #', 'Supplier Bill #', 'Date', 'Supplier', 'Subtotal', 'Tax', 'Grand Total', 'Paid', 'Balance Due', 'Status'],
+      filtered.map((p) => [p.purchaseInvoiceNumber, p.supplierBillNumber || '', formatDate(p.purchaseDate), p.supplierName, p.subtotal, p.totalTax, p.grandTotal, p.amountPaid, p.balanceDue, p.paymentStatus])
+    );
+    notify('Purchases exported as CSV', 'info');
+  };
+
+  const handleExportPdf = () => {
+    exportTablePdf({
+      filename: 'purchase-bills-report',
+      title: 'Purchase Bills',
+      subtitle: `${filtered.length} Bills`,
+      summary: [
+        { label: 'Total Purchases', value: pdfMoney(filtered.reduce((s, p) => s + p.grandTotal, 0), false) },
+        { label: 'Paid to Vendors', value: pdfMoney(filtered.reduce((s, p) => s + p.amountPaid, 0), false) },
+        { label: 'Payable Due', value: pdfMoney(filtered.reduce((s, p) => s + p.balanceDue, 0), false) },
+        { label: 'Input Tax Credit', value: pdfMoney(filtered.reduce((s, p) => s + p.totalTax, 0), false) }
+      ],
+      columns: ['Purchase #', 'Bill #', 'Date', 'Supplier', 'Total', 'Paid', 'Due', 'Status'],
+      rows: filtered.map((p) => [
+        p.purchaseInvoiceNumber,
+        p.supplierBillNumber || 'N/A',
+        formatDate(p.purchaseDate),
+        p.supplierName,
+        pdfMoney(p.grandTotal),
+        pdfMoney(p.amountPaid),
+        pdfMoney(p.balanceDue),
+        p.paymentStatus
+      ]),
+      rightAlignCols: [4, 5, 6],
+      settings
+    });
+    notify('Purchases PDF downloaded', 'success');
+  };
+
+  if (loading) {
+    return <PageLoader label="purchase bills" variant="table" />;
+  }
+
   return (
-    <div className="p-8 space-y-6 bg-slate-50 dark:bg-slate-950 min-h-screen">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold text-slate-800 dark:text-white flex items-center gap-2">
-            <ShoppingCart className="w-6 h-6 text-purple-600" /> Purchase Management
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">Record supplier purchase bills, increase stock, and manage payables.</p>
+    <div className="p-3 sm:p-4 lg:p-5 space-y-3.5 w-full">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="erp-card px-4 py-3">
+          <p className="text-[11px] font-bold text-slate-500">Total Purchases ({filtered.length})</p>
+          <p className="text-lg sm:text-xl font-black text-slate-900 mt-0.5">{formatINR(filtered.reduce((s, p) => s + p.grandTotal, 0))}</p>
         </div>
-        <button
-          onClick={() => setShowCreate(true)}
-          className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-sm font-medium transition shadow-md shadow-purple-600/30 flex items-center gap-2 self-start"
-        >
-          <Plus className="w-4 h-4" /> Create Purchase Bill
-        </button>
+        <div className="erp-card px-4 py-3">
+          <p className="text-[11px] font-bold text-slate-500">Paid to Vendors</p>
+          <p className="text-lg sm:text-xl font-black text-emerald-700 mt-0.5">{formatINR(filtered.reduce((s, p) => s + p.amountPaid, 0))}</p>
+        </div>
+        <div className="erp-card px-4 py-3">
+          <p className="text-[11px] font-bold text-slate-500">Payable Due</p>
+          <p className="text-lg sm:text-xl font-black text-amber-600 mt-0.5">{formatINR(filtered.reduce((s, p) => s + p.balanceDue, 0))}</p>
+        </div>
+        <div className="erp-card px-4 py-3">
+          <p className="text-[11px] font-bold text-slate-500">Input Tax Credit</p>
+          <p className="text-lg sm:text-xl font-black text-purple-700 mt-0.5">{formatINR(filtered.reduce((s, p) => s + p.totalTax, 0))}</p>
+        </div>
       </div>
 
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs p-6">
+      <div className="erp-card overflow-hidden">
+        <div className="px-4 py-3 border-b border-slate-100 flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2 flex-1">
+            <div className="relative w-full sm:w-64">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search purchase #, bill no, supplier..." className="input-light pl-9" />
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {(['ALL', 'Paid', 'Partial', 'Unpaid'] as const).map((st) => (
+                <button key={st} onClick={() => setStatusFilter(st)} className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${statusFilter === st ? 'bg-violet-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>
+                  {st}
+                </button>
+              ))}
+            </div>
+            <select value={methodFilter} onChange={(e) => setMethodFilter(e.target.value)} className="select-compact">
+              <option value="ALL">All Methods</option>
+              {paymentMethods.map((m) => <option key={m} value={m}>{m}</option>)}
+            </select>
+            <select value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="select-compact">
+              <option value="date_desc">Sort: Newest</option>
+              <option value="date_asc">Sort: Oldest</option>
+              <option value="total_desc">Highest Total</option>
+              <option value="due_desc">Highest Due</option>
+            </select>
+            {hasFilters && (
+              <button onClick={resetFilters} className="px-2.5 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50 rounded-lg flex items-center gap-1 transition">
+                <RotateCcw className="w-3 h-3" /> Reset
+              </button>
+            )}
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button onClick={handleExport} className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold flex items-center gap-1.5"><Download className="w-3.5 h-3.5" /> CSV</button>
+            <button onClick={handleExportPdf} className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold flex items-center gap-1.5"><FileDown className="w-3.5 h-3.5 text-violet-600" /> PDF</button>
+            <button onClick={openCreate} className="px-3.5 py-1.5 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-xs font-bold shadow-xs flex items-center gap-1.5"><Plus className="w-3.5 h-3.5" /> New Purchase</button>
+          </div>
+        </div>
+
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
-                <th className="pb-3 font-semibold">Purchase # & Bill No</th>
-                <th className="pb-3 font-semibold">Supplier Name</th>
-                <th className="pb-3 font-semibold">Grand Total</th>
-                <th className="pb-3 font-semibold">Amount Paid</th>
-                <th className="pb-3 font-semibold">Balance Due</th>
-                <th className="pb-3 font-semibold">Status</th>
+          <table className="w-full text-left text-xs min-w-[700px]">
+            <thead className="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500 border-b border-slate-200/80">
+              <tr>
+                <th className="py-2.5 px-4 font-bold">Purchase # &amp; Bill</th>
+                <th className="py-2.5 px-3 font-bold">Supplier</th>
+                <th className="py-2.5 px-3 font-bold text-right">Grand Total</th>
+                <th className="py-2.5 px-3 font-bold text-right">Paid</th>
+                <th className="py-2.5 px-3 font-bold text-right">Balance Due</th>
+                <th className="py-2.5 px-3 font-bold">Status</th>
+                <th className="py-2.5 px-4 font-bold text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {purchases.length > 0 ? (
-                purchases.map(p => (
-                  <tr key={p._id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
-                    <td className="py-3.5">
-                      <div className="font-bold text-purple-600">{p.purchaseInvoiceNumber}</div>
-                      <div className="text-[10px] text-slate-400">Bill: {p.supplierBillNumber || 'N/A'}</div>
-                    </td>
-                    <td className="py-3.5 font-semibold text-slate-800 dark:text-white">{p.supplierName}</td>
-                    <td className="py-3.5 font-bold text-slate-800 dark:text-white">₹{p.grandTotal.toLocaleString('en-IN')}</td>
-                    <td className="py-3.5 font-medium text-emerald-600">₹{p.amountPaid.toLocaleString('en-IN')}</td>
-                    <td className="py-3.5 font-medium text-amber-600">₹{p.balanceDue.toLocaleString('en-IN')}</td>
-                    <td className="py-3.5">
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${p.paymentStatus === 'Paid' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
-                        {p.paymentStatus}
-                      </span>
-                    </td>
-                  </tr>
-                ))
-              ) : (
-                <tr><td colSpan={6} className="py-6 text-center text-slate-500">No purchase bills recorded yet.</td></tr>
+            <tbody className="divide-y divide-slate-100">
+              {loading ? (
+                <tr><td colSpan={7} className="py-8 text-center text-slate-500">Loading purchase bills...</td></tr>
+              ) : pagination.paginatedItems.length > 0 ? pagination.paginatedItems.map((p) => (
+                <tr key={p._id} className="hover:bg-slate-50/80 transition">
+                  <td className="py-2.5 px-4">
+                    <span className="font-bold text-violet-600 block">{p.purchaseInvoiceNumber}</span>
+                    <span className="text-[10px] text-slate-400">Bill: {p.supplierBillNumber || 'N/A'} • {formatDate(p.purchaseDate)}</span>
+                  </td>
+                  <td className="py-2.5 px-3 font-semibold text-slate-800">{p.supplierName}</td>
+                  <td className="py-2.5 px-3 text-right font-bold text-slate-900">{formatINR(p.grandTotal)}</td>
+                  <td className="py-2.5 px-3 text-right font-semibold text-emerald-600">{formatINR(p.amountPaid)}</td>
+                  <td className="py-2.5 px-3 text-right font-semibold text-amber-600">{formatINR(p.balanceDue)}</td>
+                  <td className="py-2.5 px-3">
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${p.paymentStatus === 'Paid' ? 'bg-emerald-100 text-emerald-700' : p.paymentStatus === 'Partial' ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-700'}`}>
+                      {p.paymentStatus}
+                    </span>
+                  </td>
+                  <td className="py-2.5 px-4 text-right">
+                    <div className="inline-flex items-center gap-0.5">
+                      {p.paymentStatus !== 'Paid' && (
+                        <button onClick={() => handleMarkPaid(p)} title="Mark Paid" className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg"><CheckCircle className="w-3.5 h-3.5" /></button>
+                      )}
+                      <button onClick={() => setViewingPurchase(p)} title="View" className="p-1.5 text-violet-600 hover:bg-violet-50 rounded-lg"><Eye className="w-3.5 h-3.5" /></button>
+                      <button onClick={() => { exportPurchasePdf(p, settings); notify(`Downloaded ${p.purchaseInvoiceNumber}.pdf`, 'success'); }} title="Download PDF" className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg"><FileDown className="w-3.5 h-3.5" /></button>
+                      <button onClick={() => openEdit(p)} title="Edit" className="p-1.5 text-sky-600 hover:bg-sky-50 rounded-lg"><Edit2 className="w-3.5 h-3.5" /></button>
+                      <button onClick={() => handleDelete(p)} title="Delete" className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg"><Trash2 className="w-3.5 h-3.5" /></button>
+                    </div>
+                  </td>
+                </tr>
+              )) : (
+                <tr><td colSpan={7} className="py-8 text-center text-slate-500">No purchase bills found.</td></tr>
               )}
             </tbody>
           </table>
         </div>
+        <TablePagination
+          page={pagination.page}
+          totalPages={pagination.totalPages}
+          pageSize={pagination.pageSize}
+          totalItems={pagination.totalItems}
+          onPageChange={pagination.setPage}
+          onPageSizeChange={pagination.setPageSize}
+        />
       </div>
 
-      {showCreate && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-4xl w-full p-6 border border-slate-200 dark:border-slate-800 shadow-2xl my-8">
-            <h3 className="text-lg font-bold text-slate-800 dark:text-white mb-4">Record Purchase Bill</h3>
-            <form onSubmit={handleSubmit} className="space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      {/* Create / Edit Modal */}
+      {showModal && (
+        <div className="fixed inset-0 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-4xl w-full border border-slate-200 shadow-2xl my-auto max-h-[92dvh] flex flex-col overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+              <h3 className="text-sm sm:text-base font-extrabold text-slate-900">{editingPurchase ? `Edit ${editingPurchase.purchaseInvoiceNumber}` : 'Record Purchase Bill'}</h3>
+              <button onClick={() => setShowModal(false)} className="p-1 text-slate-400 hover:text-slate-700"><X className="w-4 h-4" /></button>
+            </div>
+            <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                 <div>
-                  <label className="block text-xs font-medium text-slate-500 mb-1">Select Supplier *</label>
-                  <select
-                    required
-                    value={supplierId}
-                    onChange={e => setSupplierId(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm"
-                  >
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Supplier *</label>
+                  <select required value={supplierId} onChange={(e) => setSupplierId(e.target.value)} className="input-light">
                     <option value="">-- Choose Supplier --</option>
-                    {suppliers.map(s => <option key={s._id} value={s._id}>{s.name}</option>)}
+                    {suppliers.map((s) => <option key={s._id} value={s._id}>{s.name}</option>)}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-500 mb-1">Supplier Bill Number</label>
-                  <input
-                    type="text"
-                    value={supplierBillNumber}
-                    onChange={e => setSupplierBillNumber(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm"
-                    placeholder="INV-SUP-992"
-                  />
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Supplier Bill #</label>
+                  <input type="text" value={supplierBillNumber} onChange={(e) => setSupplierBillNumber(e.target.value)} className="input-light" placeholder="INV-SUP-992" />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-500 mb-1">Payment Method</label>
-                  <select
-                    value={paymentMethod}
-                    onChange={e => setPaymentMethod(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm"
-                  >
+                  <label className="block text-xs font-bold text-slate-600 mb-1">Payment Method</label>
+                  <select value={paymentMethod} onChange={(e) => { setPaymentMethod(e.target.value); if (e.target.value === 'Credit') setAmountPaid('0'); }} className="input-light">
                     <option value="Cash">Cash</option>
                     <option value="Bank Transfer">Bank Transfer</option>
                     <option value="UPI">UPI</option>
-                    <option value="Credit">Credit (Pay Later)</option>
+                    <option value="Cheque">Cheque</option>
+                    <option value="Credit">Credit</option>
                   </select>
                 </div>
               </div>
-
-              <div className="p-4 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-200 dark:border-slate-700">
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">Add Products to Purchase</label>
-                <select
-                  onChange={e => { if (e.target.value) { addProductItem(e.target.value); e.target.value = ''; } }}
-                  className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs"
-                  defaultValue=""
-                >
-                  <option value="">+ Select Product to Add</option>
-                  {products.map(p => <option key={p._id} value={p._id}>{p.name} (Cost: ₹{p.purchasePrice})</option>)}
+              <div className="p-3 bg-violet-50/50 rounded-xl border border-violet-100">
+                <select onChange={(e) => { if (e.target.value) { addProductItem(e.target.value); e.target.value = ''; } }} className="input-light bg-white" defaultValue="">
+                  <option value="">+ Add Product to Purchase</option>
+                  {products.map((p) => <option key={p._id} value={p._id}>{p.name} (Cost: {formatINR(p.purchasePrice)})</option>)}
                 </select>
               </div>
-
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
-                      <th className="pb-2">Product Name</th>
-                      <th className="pb-2">Qty</th>
-                      <th className="pb-2">Purchase Rate (₹)</th>
-                      <th className="pb-2">GST %</th>
-                      <th className="pb-2">Total (₹)</th>
-                      <th className="pb-2 text-right">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {items.length > 0 ? (
-                      items.map((it, idx) => {
-                        const taxable = it.quantity * it.purchaseRate;
-                        const tax = (taxable * it.gstRate) / 100;
-                        const total = taxable + tax;
-                        return (
-                          <tr key={idx}>
-                            <td className="py-2.5 font-bold text-slate-800 dark:text-white">{it.name}</td>
-                            <td className="py-2.5">
-                              <input
-                                type="number"
-                                min={1}
-                                value={it.quantity}
-                                onChange={e => updateQty(idx, Number(e.target.value))}
-                                className="w-16 px-2 py-1 bg-slate-100 dark:bg-slate-800 rounded text-xs"
-                              />
-                            </td>
-                            <td className="py-2.5">
-                              <input
-                                type="number"
-                                value={it.purchaseRate}
-                                onChange={e => updateRate(idx, Number(e.target.value))}
-                                className="w-24 px-2 py-1 bg-slate-100 dark:bg-slate-800 rounded text-xs"
-                              />
-                            </td>
-                            <td className="py-2.5">{it.gstRate}%</td>
-                            <td className="py-2.5 font-bold">₹{total.toFixed(2)}</td>
-                            <td className="py-2.5 text-right">
-                              <button type="button" onClick={() => setItems(items.filter((_, i) => i !== idx))} className="text-red-500">
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })
-                    ) : (
-                      <tr><td colSpan={6} className="py-4 text-center text-slate-500">No items added to purchase bill.</td></tr>
-                    )}
+              <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                <table className="w-full text-left text-xs min-w-[500px]">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-500"><tr><th className="py-2 px-3">Product</th><th className="py-2 px-2">Qty</th><th className="py-2 px-2">Rate (₹)</th><th className="py-2 px-2">GST</th><th className="py-2 px-2">Total</th><th className="py-2 px-3 text-right">Del</th></tr></thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {items.length > 0 ? items.map((it, idx) => {
+                      const taxable = it.quantity * it.purchaseRate;
+                      const total = taxable + (taxable * it.gstRate) / 100;
+                      return (
+                        <tr key={idx}>
+                          <td className="py-2 px-3 font-bold">{it.name}</td>
+                          <td className="py-2 px-2"><input type="number" min={1} value={it.quantity} onChange={(e) => setItems((prev) => prev.map((x, i) => (i === idx ? { ...x, quantity: Math.max(1, Number(e.target.value)) } : x)))} className="w-16 px-2 py-1 bg-slate-50 border border-slate-200 rounded text-xs" /></td>
+                          <td className="py-2 px-2"><input type="number" min={0} value={it.purchaseRate} onChange={(e) => setItems((prev) => prev.map((x, i) => (i === idx ? { ...x, purchaseRate: Math.max(0, Number(e.target.value)) } : x)))} className="w-24 px-2 py-1 bg-slate-50 border border-slate-200 rounded text-xs" /></td>
+                          <td className="py-2 px-2">{it.gstRate}%</td>
+                          <td className="py-2 px-2 font-bold text-violet-700">{formatINR(total, true)}</td>
+                          <td className="py-2 px-3 text-right"><button type="button" onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))} className="text-rose-500 p-1"><Trash2 className="w-3.5 h-3.5" /></button></td>
+                        </tr>
+                      );
+                    }) : <tr><td colSpan={6} className="py-5 text-center text-slate-400">No items added.</td></tr>}
                   </tbody>
                 </table>
               </div>
-
-              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center pt-4 border-t gap-4">
-                <div className="text-xs space-y-1">
-                  <p>Subtotal: <span className="font-bold">₹{subtotal.toFixed(2)}</span></p>
-                  <p>Tax: <span className="font-bold">₹{totalTax.toFixed(2)}</span></p>
-                  <p className="text-base font-extrabold">Grand Total: ₹{grandTotal.toFixed(2)}</p>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2.5">
+                  <div><label className="block text-xs font-bold text-slate-600 mb-1">Additional Charges (₹)</label><input type="number" min={0} value={additionalCharges} onChange={(e) => setAdditionalCharges(Number(e.target.value))} className="input-light" /></div>
+                  <div><label className="block text-xs font-bold text-slate-600 mb-1">Notes</label><textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} className="input-light" /></div>
                 </div>
-                <div>
-                  <label className="block text-[10px] text-slate-500 mb-1">Amount Paid (₹)</label>
-                  <input
-                    type="number"
-                    value={amountPaid}
-                    onChange={e => setAmountPaid(Number(e.target.value))}
-                    className="px-3 py-2 bg-slate-100 dark:bg-slate-800 border rounded-xl text-sm w-36"
-                  />
+                <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-1.5 text-xs">
+                  <div className="flex justify-between"><span>Subtotal:</span><span className="font-bold">{formatINR(subtotal, true)}</span></div>
+                  <div className="flex justify-between"><span>Input GST:</span><span className="font-bold text-violet-600">{formatINR(totalTax, true)}</span></div>
+                  <div className="flex justify-between text-sm font-black border-t border-slate-200 pt-1.5"><span>Grand Total:</span><span>{formatINR(grandTotal, true)}</span></div>
+                  <div className="pt-1.5 flex items-center gap-2">
+                    <input type="number" min={0} max={grandTotal} step="0.01" value={amountPaid} onChange={(e) => setAmountPaid(e.target.value)} placeholder={`Paid (${grandTotal})`} className="input-light bg-white flex-1" />
+                    <button type="button" onClick={() => setAmountPaid(String(grandTotal))} className="px-2.5 py-1.5 bg-emerald-100 text-emerald-700 rounded-lg text-[11px] font-bold">Full</button>
+                    <button type="button" onClick={() => setAmountPaid('0')} className="px-2.5 py-1.5 bg-amber-100 text-amber-700 rounded-lg text-[11px] font-bold">Credit</button>
+                  </div>
                 </div>
               </div>
-
-              <div className="flex justify-end gap-3 mt-6">
-                <button type="button" onClick={() => setShowCreate(false)} className="px-4 py-2 border rounded-xl text-sm font-medium">Cancel</button>
-                <button type="submit" className="px-6 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-sm font-medium shadow">Save Purchase</button>
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg text-xs font-bold">Cancel</button>
+                <button type="submit" className="px-5 py-2 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-xs font-bold">{editingPurchase ? 'Update Bill' : 'Save Purchase'}</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {viewingPurchase && (
+        <div className="fixed inset-0 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-2xl w-full p-4 sm:p-6 border border-slate-200 shadow-2xl space-y-4 my-auto max-h-[92dvh] overflow-y-auto">
+            <div className="flex flex-col sm:flex-row justify-between items-start gap-2 border-b border-slate-200 pb-3">
+              <div><h2 className="text-base sm:text-lg font-black text-violet-600">PURCHASE VOUCHER</h2><p className="text-xs text-slate-500">Supplier: <strong className="text-slate-900">{viewingPurchase.supplierName}</strong></p></div>
+              <div className="sm:text-right"><p className="text-sm font-black">{viewingPurchase.purchaseInvoiceNumber}</p><p className="text-xs text-slate-500">{formatDate(viewingPurchase.purchaseDate)}</p></div>
+            </div>
+            <div className="overflow-x-auto border border-slate-200/80 rounded-xl">
+              <table className="w-full text-left text-xs min-w-[440px]">
+                <thead className="bg-slate-50 text-slate-600 border-b border-slate-200"><tr><th className="p-2.5">Product</th><th className="p-2.5 text-right">Qty</th><th className="p-2.5 text-right">Rate</th><th className="p-2.5 text-center">GST</th><th className="p-2.5 text-right">Total</th></tr></thead>
+                <tbody className="divide-y divide-slate-100">
+                  {viewingPurchase.items.map((it, idx) => <tr key={idx}><td className="p-2.5 font-semibold text-slate-800">{it.itemName}</td><td className="p-2.5 text-right">{it.quantity}</td><td className="p-2.5 text-right">{formatINR(it.purchaseRate)}</td><td className="p-2.5 text-center">{it.gstRate}%</td><td className="p-2.5 text-right font-bold">{formatINR(it.totalAmount, true)}</td></tr>)}
+                </tbody>
+              </table>
+            </div>
+            <div className="flex justify-end">
+              <div className="w-full sm:w-64 bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs space-y-1">
+                <div className="flex justify-between"><span>Subtotal:</span><span>{formatINR(viewingPurchase.subtotal, true)}</span></div>
+                <div className="flex justify-between"><span>Input GST:</span><span>{formatINR(viewingPurchase.totalTax, true)}</span></div>
+                <div className="flex justify-between font-black border-t border-slate-200 pt-1"><span>Total:</span><span>{formatINR(viewingPurchase.grandTotal, true)}</span></div>
+                <div className="flex justify-between text-emerald-600 font-bold"><span>Paid:</span><span>{formatINR(viewingPurchase.amountPaid, true)}</span></div>
+                <div className="flex justify-between text-amber-600 font-bold"><span>Balance Due:</span><span>{formatINR(viewingPurchase.balanceDue, true)}</span></div>
+              </div>
+            </div>
+            <div className="flex flex-wrap justify-end gap-2">
+              <button
+                onClick={() => {
+                  exportPurchasePdf(viewingPurchase, settings);
+                  notify(`Downloaded ${viewingPurchase.purchaseInvoiceNumber}.pdf`, 'success');
+                }}
+                className="px-4 py-2 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5"
+              >
+                <FileDown className="w-3.5 h-3.5" /> Download PDF
+              </button>
+              <button onClick={() => setViewingPurchase(null)} className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold">Close</button>
+            </div>
           </div>
         </div>
       )}

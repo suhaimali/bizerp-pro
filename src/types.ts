@@ -1,9 +1,12 @@
 export interface User {
   id: string;
+  _id?: string;
   name: string;
   email: string;
   role: string;
   permissions: string[];
+  isActive?: boolean;
+  createdAt?: string;
 }
 
 export interface Customer {
@@ -104,7 +107,7 @@ export interface Sale {
   amountPaid: number;
   balanceDue: number;
   paymentMethod: string;
-  paymentStatus: string;
+  paymentStatus: 'Paid' | 'Partial' | 'Unpaid';
   notes?: string;
   createdBy?: string;
   createdAt: string;
@@ -137,7 +140,7 @@ export interface Purchase {
   amountPaid: number;
   balanceDue: number;
   paymentMethod: string;
-  paymentStatus: string;
+  paymentStatus: 'Paid' | 'Partial' | 'Unpaid';
   notes?: string;
   createdAt: string;
 }
@@ -193,6 +196,7 @@ export interface Account {
 export interface CashTransaction {
   _id: string;
   transactionNumber: string;
+  accountId?: string;
   accountName: string;
   type: 'CashIn' | 'CashOut' | 'Transfer';
   amount: number;
@@ -205,7 +209,7 @@ export interface GeneralLedger {
   _id: string;
   date: string;
   voucherNumber: string;
-  voucherType: string;
+  voucherType: 'Sale' | 'Purchase' | 'Payment' | 'Receipt' | 'Expense' | 'Income' | 'Journal';
   accountHead: string;
   debit: number;
   credit: number;
@@ -214,8 +218,9 @@ export interface GeneralLedger {
 
 export interface StockMovement {
   _id: string;
+  productId?: string;
   productName: string;
-  type: string;
+  type: 'Opening' | 'Purchase' | 'Sale' | 'SalesReturn' | 'PurchaseReturn' | 'Adjustment';
   quantity: number;
   referenceNumber?: string;
   notes?: string;
@@ -230,11 +235,13 @@ export interface Employee {
   address?: string;
   designation: string;
   salary: number;
+  joiningDate?: string;
   status: 'Active' | 'Inactive';
 }
 
 export interface Salary {
   _id: string;
+  employeeId: any;
   employeeName: string;
   month: string;
   basicSalary: number;
@@ -242,7 +249,23 @@ export interface Salary {
   deductions: number;
   netPayable: number;
   status: 'Paid' | 'Pending';
+  paymentDate?: string;
   createdAt: string;
+}
+
+export interface GstFiling {
+  _id: string;
+  returnType: 'GSTR-1' | 'GSTR-3B' | 'GSTR-9';
+  period: string;
+  taxableValue: number;
+  outputTax: number;
+  inputTaxCredit: number;
+  netPayable: number;
+  status: 'Pending' | 'Filed' | 'Paid';
+  arnNumber?: string;
+  filedDate?: string;
+  notes?: string;
+  createdAt?: string;
 }
 
 export interface AuditLog {
@@ -283,12 +306,92 @@ export interface DashboardStats {
   totalSuppliers: number;
   totalProducts: number;
   lowStockProducts: number;
+  lowStockList?: Product[];
+  unpaidSalesCount?: number;
+  pendingSalariesCount?: number;
   customerOutstanding: number;
   supplierOutstanding: number;
   cashInHand: number;
   bankBalance: number;
   onlinePaymentBalance: number;
-  recentSales: any[];
-  recentPurchases: any[];
-  monthlySales: any[];
+  recentSales: Sale[];
+  recentPurchases: Purchase[];
+  monthlySales: Array<{ _id: string; totalSales: number; count: number }>;
+}
+
+export interface SearchResultItem {
+  id: string;
+  title: string;
+  subtitle: string;
+  module: string;
+  badge: string;
+}
+
+export type VehicleStatus = 'Active' | 'On Trip' | 'Under Maintenance' | 'Idle' | 'Inactive';
+
+export type VehicleType =
+  | 'Truck'
+  | 'Mini Truck / Tempo'
+  | 'Delivery Van'
+  | 'Pickup'
+  | 'Car'
+  | 'Two-Wheeler'
+  | 'Heavy Trailer';
+
+export type VehicleDocCategory =
+  | 'RC Book'
+  | 'Insurance'
+  | 'PUC / Pollution'
+  | 'Permit'
+  | 'Fitness Certificate'
+  | 'Driver License'
+  | 'Service Bill'
+  | 'Vehicle Photo'
+  | 'Other';
+
+export interface VehicleDocument {
+  id: string;
+  title: string;
+  category: VehicleDocCategory;
+  fileName: string;
+  fileType: string;
+  fileSize: number;
+  dataUrl: string;
+  expiryDate?: string;
+  notes?: string;
+  uploadedAt: string;
+}
+
+export interface Vehicle {
+  _id: string;
+  registrationNumber: string;
+  vehicleName: string;
+  make?: string;
+  vehicleType: VehicleType;
+  fuelType: 'Diesel' | 'Petrol' | 'CNG' | 'Electric' | 'Hybrid';
+  year?: number;
+  color?: string;
+  loadCapacity?: string;
+  status: VehicleStatus;
+  driverName?: string;
+  driverPhone?: string;
+  currentLocation?: string;
+  odometerKm: number;
+  rcNumber?: string;
+  chassisNumber?: string;
+  engineNumber?: string;
+  insuranceProvider?: string;
+  insurancePolicyNumber?: string;
+  insuranceExpiry?: string;
+  pucExpiry?: string;
+  permitExpiry?: string;
+  fitnessExpiry?: string;
+  lastServiceDate?: string;
+  nextServiceDate?: string;
+  purchaseDate?: string;
+  photoUrl?: string;
+  documents: VehicleDocument[];
+  notes?: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
