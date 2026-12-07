@@ -148,9 +148,9 @@ export default function Inventory() {
           <div className="flex flex-wrap items-center gap-2 flex-1">
             <div className="relative w-full sm:w-64">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search product, ref, notes..." className="input-light pl-9" />
+              <input id="inventory-search" name="search" type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search product, ref, notes..." className="input-light pl-9" />
             </div>
-            <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className="select-compact">
+            <select id="inventory-type-filter" name="type-filter" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className="select-compact">
               <option value="ALL">All Types</option>
               <option value="Opening">Opening</option>
               <option value="Purchase">Purchase</option>
@@ -159,12 +159,12 @@ export default function Inventory() {
               <option value="SalesReturn">Sales Return</option>
               <option value="PurchaseReturn">Purchase Return</option>
             </select>
-            <select value={dirFilter} onChange={(e) => setDirFilter(e.target.value as any)} className="select-compact">
+            <select id="inventory-dir-filter" name="dir-filter" value={dirFilter} onChange={(e) => setDirFilter(e.target.value as any)} className="select-compact">
               <option value="ALL">All Directions</option>
               <option value="IN">Stock In (+)</option>
               <option value="OUT">Stock Out (-)</option>
             </select>
-            <select value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="select-compact">
+            <select id="inventory-sort-by" name="sort-by" value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="select-compact">
               <option value="date_desc">Sort: Newest</option>
               <option value="date_asc">Sort: Oldest</option>
               <option value="qty_desc">Largest Qty</option>
@@ -244,15 +244,15 @@ export default function Inventory() {
             </div>
             <form onSubmit={handleSubmit} className="p-5 space-y-3.5">
               {!editing && (
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Product *</label><select required value={productId} onChange={(e) => setProductId(e.target.value)} className="input-light"><option value="">-- Select Product --</option>{products.map((p) => <option key={p._id} value={p._id}>{p.name} (Stock: {p.currentStock})</option>)}</select></div>
+                <div><label htmlFor="inventory-product" className="block text-xs font-bold text-slate-600 mb-1">Product *</label><select id="inventory-product" name="product" required value={productId} onChange={(e) => setProductId(e.target.value)} className="input-light"><option value="">-- Select Product --</option>{products.map((p) => <option key={p._id} value={p._id}>{p.name} (Stock: {p.currentStock})</option>)}</select></div>
               )}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Type</label><select value={type} onChange={(e) => setType(e.target.value as any)} className="input-light"><option value="Adjustment">Adjustment</option><option value="Opening">Opening</option><option value="SalesReturn">Sales Return</option><option value="PurchaseReturn">Purchase Return</option></select></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Direction</label><select value={direction} onChange={(e) => setDirection(e.target.value as any)} className="input-light"><option value="in">Stock In (+)</option><option value="out">Stock Out (-)</option></select></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Qty *</label><input type="number" min={1} required value={absQty} onChange={(e) => setAbsQty(Number(e.target.value))} placeholder="e.g. 5" className="input-light" /></div>
+                <div><label htmlFor="inventory-type" className="block text-xs font-bold text-slate-600 mb-1">Type</label><select id="inventory-type" name="type" value={type} onChange={(e) => setType(e.target.value as any)} className="input-light"><option value="Adjustment">Adjustment</option><option value="Opening">Opening</option><option value="SalesReturn">Sales Return</option><option value="PurchaseReturn">Purchase Return</option></select></div>
+                <div><label htmlFor="inventory-direction" className="block text-xs font-bold text-slate-600 mb-1">Direction</label><select id="inventory-direction" name="direction" value={direction} onChange={(e) => setDirection(e.target.value as any)} className="input-light"><option value="in">Stock In (+)</option><option value="out">Stock Out (-)</option></select></div>
+                <div><label htmlFor="inventory-qty" className="block text-xs font-bold text-slate-600 mb-1">Qty *</label><input id="inventory-qty" name="qty" type="number" min={1} required value={absQty} onChange={(e) => setAbsQty(Number(e.target.value))} placeholder="e.g. 5" className="input-light" /></div>
               </div>
-              <div><label className="block text-xs font-bold text-slate-600 mb-1">Reference #</label><input type="text" value={referenceNumber} onChange={(e) => setReferenceNumber(e.target.value)} placeholder="e.g. ADJ-2026-014" className="input-light font-mono" /></div>
-              <div><label className="block text-xs font-bold text-slate-600 mb-1">Notes</label><textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Physical warehouse stock audit correction" className="input-light" /></div>
+              <div><label htmlFor="inventory-reference" className="block text-xs font-bold text-slate-600 mb-1">Reference #</label><input id="inventory-reference" name="reference" type="text" value={referenceNumber} onChange={(e) => setReferenceNumber(e.target.value)} placeholder="e.g. ADJ-2026-014" className="input-light font-mono" /></div>
+              <div><label htmlFor="inventory-notes" className="block text-xs font-bold text-slate-600 mb-1">Notes</label><textarea id="inventory-notes" name="notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Physical warehouse stock audit correction" className="input-light" /></div>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg text-xs font-bold">Cancel</button>
                 <button type="submit" className="px-5 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold">{editing ? 'Update' : 'Apply Stock'}</button>

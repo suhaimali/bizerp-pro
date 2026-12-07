@@ -439,7 +439,7 @@ export default function Reports() {
               </span>
               <div className="relative w-full sm:w-60">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input type="text" value={trialSearch} onChange={(e) => setTrialSearch(e.target.value)} placeholder="Search account head..." className="input-light pl-9 bg-white" />
+                <input id="reports-trial-search" name="trial-search" type="text" value={trialSearch} onChange={(e) => setTrialSearch(e.target.value)} placeholder="Search account head..." className="input-light pl-9 bg-white" />
               </div>
             </div>
             <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold self-start sm:self-center ${
@@ -495,13 +495,13 @@ export default function Reports() {
             <div className="flex flex-wrap items-center gap-2 flex-1">
               <div className="relative w-full sm:w-64">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search voucher, account, narration..." className="input-light pl-9" />
+                <input id="reports-search" name="search" type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search voucher, account, narration..." className="input-light pl-9" />
               </div>
-              <select value={voucherTypeFilter} onChange={(e) => setVoucherTypeFilter(e.target.value)} className="select-compact">
+              <select id="reports-voucher-type-filter" name="voucher-type-filter" value={voucherTypeFilter} onChange={(e) => setVoucherTypeFilter(e.target.value)} className="select-compact">
                 <option value="ALL">All Voucher Types</option>
                 {voucherTypes.map((vt) => <option key={vt} value={vt}>{vt}</option>)}
               </select>
-              <select value={accountHeadFilter} onChange={(e) => setAccountHeadFilter(e.target.value)} className="select-compact">
+              <select id="reports-account-head-filter" name="account-head-filter" value={accountHeadFilter} onChange={(e) => setAccountHeadFilter(e.target.value)} className="select-compact">
                 <option value="ALL">All Account Heads</option>
                 {accountHeads.map((ah) => <option key={ah} value={ah}>{ah}</option>)}
               </select>
@@ -573,12 +573,12 @@ export default function Reports() {
             <form onSubmit={handleSave} className="p-5 space-y-3.5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Voucher Number</label>
-                  <input type="text" value={form.voucherNumber} onChange={(e) => setForm({ ...form, voucherNumber: e.target.value })} className="input-light font-mono" placeholder="Auto if blank" />
+                  <label htmlFor="reports-voucher-number" className="block text-xs font-bold text-slate-600 mb-1">Voucher Number</label>
+                  <input id="reports-voucher-number" name="voucher-number" type="text" value={form.voucherNumber} onChange={(e) => setForm({ ...form, voucherNumber: e.target.value })} className="input-light font-mono" placeholder="Auto if blank" />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Voucher Type</label>
-                  <select value={form.voucherType} onChange={(e) => setForm({ ...form, voucherType: e.target.value as any })} className="input-light">
+                  <label htmlFor="reports-voucher-type" className="block text-xs font-bold text-slate-600 mb-1">Voucher Type</label>
+                  <select id="reports-voucher-type" name="voucher-type" value={form.voucherType} onChange={(e) => setForm({ ...form, voucherType: e.target.value as any })} className="input-light">
                     <option value="Journal">Journal</option>
                     <option value="Sale">Sale</option>
                     <option value="Purchase">Purchase</option>
@@ -590,22 +590,22 @@ export default function Reports() {
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">Account Head *</label>
-                <input type="text" required value={form.accountHead} onChange={(e) => setForm({ ...form, accountHead: e.target.value })} className="input-light" placeholder="e.g. Owner Capital, Depreciation" />
+                <label htmlFor="reports-account-head" className="block text-xs font-bold text-slate-600 mb-1">Account Head *</label>
+                <input id="reports-account-head" name="account-head" type="text" required value={form.accountHead} onChange={(e) => setForm({ ...form, accountHead: e.target.value })} className="input-light" placeholder="e.g. Owner Capital, Depreciation" />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Debit (₹)</label>
-                  <input type="number" min={0} step="0.01" value={form.debit} onChange={(e) => setForm({ ...form, debit: Number(e.target.value) })} placeholder="e.g. 5000" className="input-light" />
+                  <label htmlFor="reports-debit" className="block text-xs font-bold text-slate-600 mb-1">Debit (₹)</label>
+                  <input id="reports-debit" name="debit" type="number" min={0} step="0.01" value={form.debit} onChange={(e) => setForm({ ...form, debit: Number(e.target.value) })} placeholder="e.g. 5000" className="input-light" />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Credit (₹)</label>
-                  <input type="number" min={0} step="0.01" value={form.credit} onChange={(e) => setForm({ ...form, credit: Number(e.target.value) })} placeholder="e.g. 5000" className="input-light" />
+                  <label htmlFor="reports-credit" className="block text-xs font-bold text-slate-600 mb-1">Credit (₹)</label>
+                  <input id="reports-credit" name="credit" type="number" min={0} step="0.01" value={form.credit} onChange={(e) => setForm({ ...form, credit: Number(e.target.value) })} placeholder="e.g. 5000" className="input-light" />
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">Narration</label>
-                <textarea rows={2} value={form.narration} onChange={(e) => setForm({ ...form, narration: e.target.value })} placeholder="Journal adjustment details / voucher narration..." className="input-light" />
+                <label htmlFor="reports-narration" className="block text-xs font-bold text-slate-600 mb-1">Narration</label>
+                <textarea id="reports-narration" name="narration" rows={2} value={form.narration} onChange={(e) => setForm({ ...form, narration: e.target.value })} placeholder="Journal adjustment details / voucher narration..." className="input-light" />
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg text-xs font-bold">Cancel</button>

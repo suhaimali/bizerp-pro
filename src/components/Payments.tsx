@@ -144,7 +144,7 @@ export default function Payments() {
           <div className="flex flex-wrap items-center gap-2 flex-1">
             <div className="relative w-full sm:w-64">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search payment #, party, ref..." className="input-light pl-9" />
+              <input id="payments-search" name="search" type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search payment #, party, ref..." className="input-light pl-9" />
             </div>
             <div className="flex gap-1">
               {[{ id: 'ALL', label: 'All' }, { id: 'CustomerCollection', label: 'Collections' }, { id: 'SupplierPayment', label: 'Payouts' }].map((t) => (
@@ -153,11 +153,11 @@ export default function Payments() {
                 </button>
               ))}
             </div>
-            <select value={methodFilter} onChange={(e) => setMethodFilter(e.target.value)} className="select-compact">
+            <select id="payments-method-filter" name="method-filter" value={methodFilter} onChange={(e) => setMethodFilter(e.target.value)} className="select-compact">
               <option value="ALL">All Methods</option>
               {methods.map((m) => <option key={m} value={m}>{m}</option>)}
             </select>
-            <select value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="select-compact">
+            <select id="payments-sort-by" name="sort-by" value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="select-compact">
               <option value="date_desc">Sort: Newest</option>
               <option value="date_asc">Sort: Oldest</option>
               <option value="amount_desc">Amount: High–Low</option>
@@ -228,14 +228,14 @@ export default function Payments() {
               <button onClick={() => setShowModal(false)} className="p-1 text-slate-400"><X className="w-4 h-4" /></button>
             </div>
             <form onSubmit={handleSubmit} className="p-5 space-y-3.5">
-              <div><label className="block text-xs font-bold text-slate-600 mb-1">Type</label><select value={type} onChange={(e) => { setType(e.target.value as any); setPartyId(''); }} className="input-light"><option value="CustomerCollection">Customer Collection (In)</option><option value="SupplierPayment">Supplier Payout (Out)</option></select></div>
-              <div><label className="block text-xs font-bold text-slate-600 mb-1">Party *</label><select required value={partyId} onChange={(e) => setPartyId(e.target.value)} className="input-light"><option value="">-- Select --</option>{type === 'CustomerCollection' ? customers.map((c) => <option key={c._id} value={c._id}>{c.name} (Due: {formatINR(c.currentBalance)})</option>) : suppliers.map((s) => <option key={s._id} value={s._id}>{s.name} (Payable: {formatINR(s.currentBalance)})</option>)}</select></div>
+              <div><label htmlFor="payments-type" className="block text-xs font-bold text-slate-600 mb-1">Type</label><select id="payments-type" name="type" value={type} onChange={(e) => { setType(e.target.value as any); setPartyId(''); }} className="input-light"><option value="CustomerCollection">Customer Collection (In)</option><option value="SupplierPayment">Supplier Payout (Out)</option></select></div>
+              <div><label htmlFor="payments-party" className="block text-xs font-bold text-slate-600 mb-1">Party *</label><select id="payments-party" name="party" required value={partyId} onChange={(e) => setPartyId(e.target.value)} className="input-light"><option value="">-- Select --</option>{type === 'CustomerCollection' ? customers.map((c) => <option key={c._id} value={c._id}>{c.name} (Due: {formatINR(c.currentBalance)})</option>) : suppliers.map((s) => <option key={s._id} value={s._id}>{s.name} (Payable: {formatINR(s.currentBalance)})</option>)}</select></div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Amount (₹) *</label><input type="number" required min={1} step="0.01" value={amount} onChange={(e) => setAmount(Number(e.target.value))} placeholder="e.g. 12500" className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Method</label><select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} className="input-light"><option value="Cash">Cash</option><option value="Bank Transfer">Bank Transfer</option><option value="UPI">UPI</option><option value="Card">Card</option><option value="Cheque">Cheque</option></select></div>
+                <div><label htmlFor="payments-amount" className="block text-xs font-bold text-slate-600 mb-1">Amount (₹) *</label><input id="payments-amount" name="amount" type="number" required min={1} step="0.01" value={amount} onChange={(e) => setAmount(Number(e.target.value))} placeholder="e.g. 12500" className="input-light" /></div>
+                <div><label htmlFor="payments-method" className="block text-xs font-bold text-slate-600 mb-1">Method</label><select id="payments-method" name="method" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} className="input-light"><option value="Cash">Cash</option><option value="Bank Transfer">Bank Transfer</option><option value="UPI">UPI</option><option value="Card">Card</option><option value="Cheque">Cheque</option></select></div>
               </div>
-              <div><label className="block text-xs font-bold text-slate-600 mb-1">Reference / UTR</label><input type="text" value={referenceNumber} onChange={(e) => setReferenceNumber(e.target.value)} placeholder="e.g. UTR4088129045 / NEFT Ref" className="input-light font-mono" /></div>
-              <div><label className="block text-xs font-bold text-slate-600 mb-1">Notes</label><textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Settlement against Invoice INV-2026-0008" className="input-light" /></div>
+              <div><label htmlFor="payments-reference-utr" className="block text-xs font-bold text-slate-600 mb-1">Reference / UTR</label><input id="payments-reference-utr" name="reference-utr" type="text" value={referenceNumber} onChange={(e) => setReferenceNumber(e.target.value)} placeholder="e.g. UTR4088129045 / NEFT Ref" className="input-light font-mono" /></div>
+              <div><label htmlFor="payments-notes" className="block text-xs font-bold text-slate-600 mb-1">Notes</label><textarea id="payments-notes" name="notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Settlement against Invoice INV-2026-0008" className="input-light" /></div>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg text-xs font-bold">Cancel</button>
                 <button type="submit" className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold">{editing ? 'Update' : 'Save Payment'}</button>

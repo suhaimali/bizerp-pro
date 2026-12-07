@@ -1375,7 +1375,14 @@ function assertDummyPermission(actor: (User & { permissions: string[] }) | null,
 
 export function handleDummyRequest(endpoint: string, options: RequestInit = {}): any {
   const method = (options.method || 'GET').toUpperCase();
-  const body = options.body ? JSON.parse(String(options.body)) : {};
+  let body: any = {};
+  if (options.body) {
+    try {
+      body = JSON.parse(String(options.body));
+    } catch {
+      body = {};
+    }
+  }
   const [pathname, queryString] = endpoint.split('?');
   const params = new URLSearchParams(queryString || '');
   const db = loadDb();

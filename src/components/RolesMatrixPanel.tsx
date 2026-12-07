@@ -285,6 +285,8 @@ export function RolesMatrixPanel({
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
+              id="roles-matrix-panel-role-search"
+              name="role-search"
               type="text"
               value={roleSearch}
               onChange={(e) => setRoleSearch(e.target.value)}
@@ -442,8 +444,10 @@ export function RolesMatrixPanel({
               {!isLockedOwner && canManage && (
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
                   <div className="sm:col-span-3">
-                    <label className="block text-[10.5px] font-bold text-slate-500 mb-1">Role Name</label>
+                    <label htmlFor="roles-matrix-panel-role-name" className="block text-[10.5px] font-bold text-slate-500 mb-1">Role Name</label>
                     <input
+                      id="roles-matrix-panel-role-name"
+                      name="role-name"
                       type="text"
                       disabled={Boolean(selectedRole.isSystem)}
                       value={draftName}
@@ -453,8 +457,10 @@ export function RolesMatrixPanel({
                     />
                   </div>
                   <div className="sm:col-span-5">
-                    <label className="block text-[10.5px] font-bold text-slate-500 mb-1">Role Description</label>
+                    <label htmlFor="roles-matrix-panel-role-description" className="block text-[10.5px] font-bold text-slate-500 mb-1">Role Description</label>
                     <input
+                      id="roles-matrix-panel-role-description"
+                      name="role-description"
                       type="text"
                       value={draftDesc}
                       onChange={(e) => setDraftDesc(e.target.value)}
@@ -463,8 +469,10 @@ export function RolesMatrixPanel({
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="block text-[10.5px] font-bold text-slate-500 mb-1">Badge Color</label>
+                    <label htmlFor="roles-matrix-panel-badge-color" className="block text-[10.5px] font-bold text-slate-500 mb-1">Badge Color</label>
                     <select
+                      id="roles-matrix-panel-badge-color"
+                      name="badge-color"
                       value={draftColor}
                       onChange={(e) => setDraftColor(e.target.value as any)}
                       className="input-light py-1.5 text-xs capitalize"
@@ -475,8 +483,10 @@ export function RolesMatrixPanel({
                     </select>
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="block text-[10.5px] font-bold text-slate-500 mb-1">Priority Lv</label>
+                    <label htmlFor="roles-matrix-panel-priority-lv" className="block text-[10.5px] font-bold text-slate-500 mb-1">Priority Lv</label>
                     <input
+                      id="roles-matrix-panel-priority-lv"
+                      name="priority-lv"
                       type="number"
                       min={1}
                       max={95}
@@ -670,8 +680,10 @@ export function RolesMatrixPanel({
             </div>
             <form onSubmit={handleCreateSubmit} className="p-5 space-y-3.5">
               <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">Role Name *</label>
+                <label htmlFor="roles-matrix-panel-role-name-2" className="block text-xs font-bold text-slate-600 mb-1">Role Name *</label>
                 <input
+                  id="roles-matrix-panel-role-name-2"
+                  name="role-name"
                   type="text"
                   required
                   value={createForm.name}
@@ -681,8 +693,10 @@ export function RolesMatrixPanel({
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">Description</label>
+                <label htmlFor="roles-matrix-panel-description" className="block text-xs font-bold text-slate-600 mb-1">Description</label>
                 <input
+                  id="roles-matrix-panel-description"
+                  name="description"
                   type="text"
                   value={createForm.description}
                   onChange={(e) => setCreateForm({ ...createForm, description: e.target.value })}
@@ -692,8 +706,10 @@ export function RolesMatrixPanel({
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Clone Permissions From</label>
+                  <label htmlFor="roles-matrix-panel-clone-permissions-from" className="block text-xs font-bold text-slate-600 mb-1">Clone Permissions From</label>
                   <select
+                    id="roles-matrix-panel-clone-permissions-from"
+                    name="clone-permissions-from"
                     value={createForm.cloneFrom}
                     onChange={(e) => setCreateForm({ ...createForm, cloneFrom: e.target.value })}
                     className="input-light"
@@ -704,8 +720,10 @@ export function RolesMatrixPanel({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Color</label>
+                  <label htmlFor="roles-matrix-panel-color" className="block text-xs font-bold text-slate-600 mb-1">Color</label>
                   <select
+                    id="roles-matrix-panel-color"
+                    name="color"
                     value={createForm.color}
                     onChange={(e) => setCreateForm({ ...createForm, color: e.target.value as any })}
                     className="input-light capitalize"
@@ -796,6 +814,8 @@ export function RoleComparisonMatrix({ roles, settings, notify }: RoleComparison
         <div className="relative flex-1 min-w-[200px] max-w-sm">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
+            id="roles-matrix-panel-search"
+            name="search"
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}

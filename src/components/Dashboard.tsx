@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api } from '../services/api';
 import { DashboardStats } from '../types';
 import { formatINR, formatDate } from '../utils/format';
-import { getRoleBadgeClass, getStoredUser, hasAnyPermission, hasPermission } from '../utils/rbac';
+import { getStoredUser, hasAnyPermission, hasPermission } from '../utils/rbac';
 import PageLoader from './PageLoader';
 import { useUI } from './ToastContext';
 import {
@@ -256,24 +256,26 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
       : 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-4';
   const showAttendanceBlock = Boolean(stats.attendanceToday) || canAttendance;
 
+  const now = new Date();
+  const hour = now.getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const todayLabel = now.toLocaleDateString('en-IN', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric'
+  });
+  const displayName = currentUser?.name?.trim() || 'Admin';
+
   return (
     <div className="p-3.5 sm:p-5 space-y-4 w-full">
-      {/* Role-Scoped Quick-Action Header */}
+      {/* Simple Header & Quick Actions */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          {currentUser?.role && (
-            <span className={`px-2.5 py-0.5 rounded-md border text-[11px] font-bold ${getRoleBadgeClass(currentUser.role)}`}>
-              {currentUser.role}
-            </span>
-          )}
-          <p className="text-xs font-medium text-slate-500">
-            Role-scoped real-time workspace overview
-            {lastUpdated && (
-              <span className="ml-2 text-[11px] text-slate-400">
-                · Updated {lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-              </span>
-            )}
-          </p>
+        <div>
+          <h1 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight leading-tight">
+            {greeting}, {displayName}
+          </h1>
+          <p className="text-xs text-slate-500 mt-0.5">{todayLabel}</p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {canCreateSale && (
@@ -329,7 +331,11 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
             onClick={() => loadStats(true)}
             disabled={refreshing}
             className="px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-600 border border-slate-200/90 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition disabled:opacity-60"
-            title="Refresh dashboard metrics"
+            title={
+              lastUpdated
+                ? `Last synced at ${lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                : 'Refresh dashboard metrics'
+            }
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-indigo-600' : 'text-slate-400'}`} />
             <span className="hidden sm:inline">{refreshing ? 'Refreshing...' : 'Refresh'}</span>

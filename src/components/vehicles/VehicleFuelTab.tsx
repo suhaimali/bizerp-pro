@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../../services/api';
 import { Settings, Vehicle, VehicleFuelRecord } from '../../types';
 import { formatDate, formatINR } from '../../utils/format';
+import { toLocalDateIso } from '../../utils/attendanceCalc';
 import { exportToCsv } from '../../utils/exportCsv';
 import { exportTablePdf, pdfMoney } from '../../utils/exportPdf';
 import { useUI } from '../ToastContext';
@@ -40,7 +41,7 @@ export default function VehicleFuelTab({
   const [editing, setEditing] = useState<VehicleFuelRecord | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = toLocalDateIso();
   const [form, setForm] = useState({
     vehicleId: vehicles[0]?._id || '',
     date: todayIso,
@@ -194,10 +195,10 @@ export default function VehicleFuelTab({
         f.date,
         f.registrationNumber,
         f.fuelType,
-        f.litres.toFixed(1),
-        f.ratePerLitre.toFixed(2),
+        Number(f.litres || 0).toFixed(1),
+        Number(f.ratePerLitre || 0).toFixed(2),
         pdfMoney(f.totalCost),
-        f.odometerKm.toLocaleString('en-IN'),
+        Number(f.odometerKm || 0).toLocaleString('en-IN'),
         f.mileageKmpl ? `${f.mileageKmpl}` : '—'
       ]),
       settings
@@ -211,6 +212,8 @@ export default function VehicleFuelTab({
           <div className="relative min-w-[210px] flex-1 max-w-xs">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
+              id="vehicle-fuel-tab-search"
+              name="search"
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -218,7 +221,7 @@ export default function VehicleFuelTab({
               className="input-light pl-9"
             />
           </div>
-          <select value={vehicleFilter} onChange={(e) => setVehicleFilter(e.target.value)} className="select-compact">
+          <select id="vehicle-fuel-tab-vehicle-filter" name="vehicle-filter" value={vehicleFilter} onChange={(e) => setVehicleFilter(e.target.value)} className="select-compact">
             <option value="ALL">All Vehicles</option>
             {vehicles.map((v) => (
               <option key={v._id} value={v._id}>{v.registrationNumber} — {v.vehicleName}</option>
@@ -277,11 +280,11 @@ export default function VehicleFuelTab({
                       <p className="text-[11px] text-slate-500">{f.vehicleName}</p>
                     </td>
                     <td className="py-3 px-3.5 tabular-nums">
-                      <p className="font-bold text-slate-800">{f.litres.toFixed(1)} L ({f.fuelType})</p>
+                      <p className="font-bold text-slate-800">{Number(f.litres || 0).toFixed(1)} L ({f.fuelType})</p>
                       <p className="text-[10.5px] text-slate-400">@ {formatINR(f.ratePerLitre)}/L</p>
                     </td>
                     <td className="py-3 px-3.5 tabular-nums font-bold text-slate-800">
-                      {f.odometerKm.toLocaleString('en-IN')} km
+                      {Number(f.odometerKm || 0).toLocaleString('en-IN')} km
                     </td>
                     <td className="py-3 px-3.5">
                       {f.mileageKmpl ? (
@@ -297,12 +300,12 @@ export default function VehicleFuelTab({
                       <td className="py-3 px-4 text-right">
                         <div className="inline-flex items-center gap-1">
                           {canEdit && (
-                            <button type="button" onClick={() => openEditModal(f)} className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition">
+                            <button type="button" onClick={() => openEditModal(f)} aria-label="Edit fuel log" title="Edit fuel log" className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition">
                               <Edit2 className="w-3.5 h-3.5" />
                             </button>
                           )}
                           {canDelete && (
-                            <button type="button" onClick={() => handleDelete(f)} className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition">
+                            <button type="button" onClick={() => handleDelete(f)} aria-label="Delete fuel log" title="Delete fuel log" className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition">
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           )}
@@ -338,8 +341,10 @@ export default function VehicleFuelTab({
             <form onSubmit={handleSave} className="p-5 space-y-3.5 overflow-y-auto text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Vehicle *</label>
+                  <label htmlFor="vehicle-fuel-tab-vehicle" className="block text-[11px] font-bold text-slate-600 mb-1">Vehicle *</label>
                   <select
+                    id="vehicle-fuel-tab-vehicle"
+                    name="vehicle"
                     required
                     value={form.vehicleId}
                     onChange={(e) => {
@@ -359,28 +364,28 @@ export default function VehicleFuelTab({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Date *</label>
-                  <input type="date" required value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} className="input-light" />
+                  <label htmlFor="vehicle-fuel-tab-date" className="block text-[11px] font-bold text-slate-600 mb-1">Date *</label>
+                  <input id="vehicle-fuel-tab-date" name="date" type="date" required value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} className="input-light" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Litres / kg *</label>
-                  <input type="number" step="0.1" min={0.1} required value={form.litres} onChange={(e) => setForm({ ...form, litres: Number(e.target.value) })} className="input-light" />
+                  <label htmlFor="vehicle-fuel-tab-litres-kg" className="block text-[11px] font-bold text-slate-600 mb-1">Litres / kg *</label>
+                  <input id="vehicle-fuel-tab-litres-kg" name="litres-kg" type="number" step="0.1" min={0.1} required value={form.litres} onChange={(e) => setForm({ ...form, litres: Number(e.target.value) })} className="input-light" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Rate / Unit (₹) *</label>
-                  <input type="number" step="0.01" min={1} required value={form.ratePerLitre} onChange={(e) => setForm({ ...form, ratePerLitre: Number(e.target.value) })} className="input-light" />
+                  <label htmlFor="vehicle-fuel-tab-rate-unit" className="block text-[11px] font-bold text-slate-600 mb-1">Rate / Unit (₹) *</label>
+                  <input id="vehicle-fuel-tab-rate-unit" name="rate-unit" type="number" step="0.01" min={1} required value={form.ratePerLitre} onChange={(e) => setForm({ ...form, ratePerLitre: Number(e.target.value) })} className="input-light" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Odometer Reading (km) *</label>
-                  <input type="number" min={0} required value={form.odometerKm} onChange={(e) => setForm({ ...form, odometerKm: Number(e.target.value) })} className="input-light" />
+                  <label htmlFor="vehicle-fuel-tab-odometer-reading-km" className="block text-[11px] font-bold text-slate-600 mb-1">Odometer Reading (km) *</label>
+                  <input id="vehicle-fuel-tab-odometer-reading-km" name="odometer-reading-km" type="number" min={0} required value={form.odometerKm} onChange={(e) => setForm({ ...form, odometerKm: Number(e.target.value) })} className="input-light" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Fuel Pump / Station</label>
-                  <input type="text" value={form.stationName} onChange={(e) => setForm({ ...form, stationName: e.target.value })} placeholder="HPCL / IndianOil / BPCL" className="input-light" />
+                  <label htmlFor="vehicle-fuel-tab-fuel-pump-station" className="block text-[11px] font-bold text-slate-600 mb-1">Fuel Pump / Station</label>
+                  <input id="vehicle-fuel-tab-fuel-pump-station" name="fuel-pump-station" type="text" value={form.stationName} onChange={(e) => setForm({ ...form, stationName: e.target.value })} placeholder="HPCL / IndianOil / BPCL" className="input-light" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Payment Ref / UPI</label>
-                  <input type="text" value={form.paymentRef} onChange={(e) => setForm({ ...form, paymentRef: e.target.value })} placeholder="UPI / FASTag / Cash" className="input-light" />
+                  <label htmlFor="vehicle-fuel-tab-payment-ref-upi" className="block text-[11px] font-bold text-slate-600 mb-1">Payment Ref / UPI</label>
+                  <input id="vehicle-fuel-tab-payment-ref-upi" name="payment-ref-upi" type="text" value={form.paymentRef} onChange={(e) => setForm({ ...form, paymentRef: e.target.value })} placeholder="UPI / FASTag / Cash" className="input-light" />
                 </div>
                 <div className="flex items-end pb-1">
                   <div className="w-full px-3 py-2 rounded-xl bg-sky-50 border border-sky-200 flex items-center justify-between">

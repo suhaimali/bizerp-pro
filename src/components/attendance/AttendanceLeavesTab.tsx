@@ -175,6 +175,8 @@ export default function AttendanceLeavesTab({
                 <div className="relative w-full sm:w-52">
                   <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
+                    id="attendance-leaves-tab-search"
+                    name="search"
                     type="text"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
@@ -182,7 +184,7 @@ export default function AttendanceLeavesTab({
                     className="input-light pl-9"
                   />
                 </div>
-                <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="select-compact">
+                <select id="attendance-leaves-tab-status-filter" name="status-filter" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="select-compact">
                   <option value="ALL">All Status</option>
                   <option value="Pending">Pending</option>
                   <option value="Approved">Approved</option>
@@ -378,8 +380,10 @@ export default function AttendanceLeavesTab({
             <form onSubmit={handleSubmitLeave} className="p-5 space-y-3.5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Employee *</label>
+                  <label htmlFor="attendance-leaves-tab-employee" className="block text-[11px] font-bold text-slate-600 mb-1">Employee *</label>
                   <select
+                    id="attendance-leaves-tab-employee"
+                    name="employee"
                     required
                     disabled={isSelfServiceOnly}
                     value={form.employeeId}
@@ -392,8 +396,10 @@ export default function AttendanceLeavesTab({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Leave Type *</label>
+                  <label htmlFor="attendance-leaves-tab-leave-type" className="block text-[11px] font-bold text-slate-600 mb-1">Leave Type *</label>
                   <select
+                    id="attendance-leaves-tab-leave-type"
+                    name="leave-type"
                     value={form.leaveType}
                     onChange={(e) => setForm({ ...form, leaveType: e.target.value as LeaveType })}
                     className="input-light"
@@ -416,6 +422,8 @@ export default function AttendanceLeavesTab({
 
               <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
                 <input
+                  id="attendance-leaves-tab-is-half-day"
+                  name="is-half-day"
                   type="checkbox"
                   checked={form.isHalfDay}
                   onChange={(e) => setForm({ ...form, isHalfDay: e.target.checked, endDate: form.startDate })}
@@ -426,8 +434,10 @@ export default function AttendanceLeavesTab({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Start Date *</label>
+                  <label htmlFor="attendance-leaves-tab-start-date" className="block text-[11px] font-bold text-slate-600 mb-1">Start Date *</label>
                   <input
+                    id="attendance-leaves-tab-start-date"
+                    name="start-date"
                     type="date"
                     required
                     value={form.startDate}
@@ -442,8 +452,10 @@ export default function AttendanceLeavesTab({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">End Date *</label>
+                  <label htmlFor="attendance-leaves-tab-end-date" className="block text-[11px] font-bold text-slate-600 mb-1">End Date *</label>
                   <input
+                    id="attendance-leaves-tab-end-date"
+                    name="end-date"
                     type="date"
                     required
                     disabled={form.isHalfDay}
@@ -463,8 +475,10 @@ export default function AttendanceLeavesTab({
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Reason *</label>
+                <label htmlFor="attendance-leaves-tab-reason" className="block text-[11px] font-bold text-slate-600 mb-1">Reason *</label>
                 <textarea
+                  id="attendance-leaves-tab-reason"
+                  name="reason"
                   rows={2}
                   required
                   value={form.reason}
@@ -517,8 +531,10 @@ export default function AttendanceLeavesTab({
                 </p>
               )}
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Reviewer Note (Optional)</label>
+                <label htmlFor="attendance-leaves-tab-reviewer-note-optional" className="block text-[11px] font-bold text-slate-600 mb-1">Reviewer Note (Optional)</label>
                 <input
+                  id="attendance-leaves-tab-reviewer-note-optional"
+                  name="reviewer-note-optional"
                   type="text"
                   value={reviewerNote}
                   onChange={(e) => setReviewerNote(e.target.value)}

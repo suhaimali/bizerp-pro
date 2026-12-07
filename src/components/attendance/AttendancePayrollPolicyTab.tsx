@@ -128,7 +128,7 @@ export function AttendancePayrollSyncTab({
               <button type="button" onClick={() => onChangeMonth(shiftMonthYm(month, -1))} className="p-1.5 text-slate-600 hover:bg-white rounded-lg">
                 <ChevronLeft className="w-3.5 h-3.5" />
               </button>
-              <input type="month" value={month} onChange={(e) => e.target.value && onChangeMonth(e.target.value)} className="bg-transparent px-2 text-xs font-extrabold text-slate-800 focus:outline-none" />
+              <input id="attendance-payroll-policy-tab-month" name="month" type="month" value={month} onChange={(e) => e.target.value && onChangeMonth(e.target.value)} className="bg-transparent px-2 text-xs font-extrabold text-slate-800 focus:outline-none" />
               <button type="button" onClick={() => onChangeMonth(shiftMonthYm(month, 1))} className="p-1.5 text-slate-600 hover:bg-white rounded-lg">
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
@@ -208,6 +208,7 @@ export function AttendancePayrollSyncTab({
                   </td>
                   <td className="py-2.5 px-2.5 text-right">
                     <input
+                      name="r-employee-id"
                       type="number"
                       min={0}
                       value={extraAllow[r.employeeId] ?? ''}
@@ -218,6 +219,7 @@ export function AttendancePayrollSyncTab({
                   </td>
                   <td className="py-2.5 px-2.5 text-right">
                     <input
+                      name="r-employee-id"
                       type="number"
                       min={0}
                       value={extraDed[r.employeeId] ?? ''}
@@ -326,8 +328,10 @@ export function AttendancePolicyTab({ policy, shifts = [], canEditPolicy = true,
       {/* Working Hours & Grace */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div>
-          <label className="block text-[11px] font-bold text-slate-600 mb-1">Standard Working Days/Mo</label>
+          <label htmlFor="attendance-payroll-policy-tab-standard-working-days-mo" className="block text-[11px] font-bold text-slate-600 mb-1">Standard Working Days/Mo</label>
           <input
+            id="attendance-payroll-policy-tab-standard-working-days-mo"
+            name="standard-working-days-mo"
             type="number"
             min={15}
             max={31}
@@ -338,8 +342,10 @@ export function AttendancePolicyTab({ policy, shifts = [], canEditPolicy = true,
           />
         </div>
         <div>
-          <label className="block text-[11px] font-bold text-slate-600 mb-1">Default Late Grace (mins)</label>
+          <label htmlFor="attendance-payroll-policy-tab-default-late-grace-mins" className="block text-[11px] font-bold text-slate-600 mb-1">Default Late Grace (mins)</label>
           <input
+            id="attendance-payroll-policy-tab-default-late-grace-mins"
+            name="default-late-grace-mins"
             type="number"
             min={0}
             max={120}
@@ -350,8 +356,10 @@ export function AttendancePolicyTab({ policy, shifts = [], canEditPolicy = true,
           />
         </div>
         <div>
-          <label className="block text-[11px] font-bold text-slate-600 mb-1">Full-Day Min Hours</label>
+          <label htmlFor="attendance-payroll-policy-tab-full-day-min-hours" className="block text-[11px] font-bold text-slate-600 mb-1">Full-Day Min Hours</label>
           <input
+            id="attendance-payroll-policy-tab-full-day-min-hours"
+            name="full-day-min-hours"
             type="number"
             step="0.5"
             min={4}
@@ -363,8 +371,10 @@ export function AttendancePolicyTab({ policy, shifts = [], canEditPolicy = true,
           />
         </div>
         <div>
-          <label className="block text-[11px] font-bold text-slate-600 mb-1">Half-Day Min Hours</label>
+          <label htmlFor="attendance-payroll-policy-tab-half-day-min-hours" className="block text-[11px] font-bold text-slate-600 mb-1">Half-Day Min Hours</label>
           <input
+            id="attendance-payroll-policy-tab-half-day-min-hours"
+            name="half-day-min-hours"
             type="number"
             step="0.5"
             min={1}
@@ -383,6 +393,8 @@ export function AttendancePolicyTab({ policy, shifts = [], canEditPolicy = true,
           <label className="flex items-center justify-between cursor-pointer">
             <span className="text-xs font-extrabold text-amber-900">Enable Late Arrival LOP Penalty</span>
             <input
+              id="attendance-payroll-policy-tab-enable-late-penalty"
+              name="enable-late-penalty"
               type="checkbox"
               checked={form.enableLatePenalty}
               onChange={(e) => setForm({ ...form, enableLatePenalty: e.target.checked })}
@@ -391,8 +403,10 @@ export function AttendancePolicyTab({ policy, shifts = [], canEditPolicy = true,
           </label>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">Late Marks = 0.5d LOP</label>
+              <label htmlFor="attendance-payroll-policy-tab-late-marks-0-5d" className="block text-[11px] font-bold text-slate-600 mb-1">Late Marks = 0.5d LOP</label>
               <input
+                id="attendance-payroll-policy-tab-late-marks-0-5d"
+                name="late-marks-0-5d"
                 type="number"
                 min={1}
                 max={15}
@@ -404,8 +418,10 @@ export function AttendancePolicyTab({ policy, shifts = [], canEditPolicy = true,
               />
             </div>
             <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">Auto-Absent Cutoff</label>
+              <label htmlFor="attendance-payroll-policy-tab-auto-absent-cutoff" className="block text-[11px] font-bold text-slate-600 mb-1">Auto-Absent Cutoff</label>
               <input
+                id="attendance-payroll-policy-tab-auto-absent-cutoff"
+                name="auto-absent-cutoff"
                 type="time"
                 value={form.autoMarkAbsentAfterHour}
                 onChange={(e) => setForm({ ...form, autoMarkAbsentAfterHour: e.target.value })}
@@ -419,6 +435,8 @@ export function AttendancePolicyTab({ policy, shifts = [], canEditPolicy = true,
           <label className="flex items-center justify-between cursor-pointer">
             <span className="text-xs font-extrabold text-violet-900">Enable Overtime Compensation</span>
             <input
+              id="attendance-payroll-policy-tab-overtime-enabled"
+              name="overtime-enabled"
               type="checkbox"
               checked={form.overtimeEnabled}
               onChange={(e) => setForm({ ...form, overtimeEnabled: e.target.checked })}
@@ -426,8 +444,10 @@ export function AttendancePolicyTab({ policy, shifts = [], canEditPolicy = true,
             />
           </label>
           <div>
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">Default Overtime Multiplier</label>
+            <label htmlFor="attendance-payroll-policy-tab-default-overtime-multiplier" className="block text-[11px] font-bold text-slate-600 mb-1">Default Overtime Multiplier</label>
             <select
+              id="attendance-payroll-policy-tab-default-overtime-multiplier"
+              name="default-overtime-multiplier"
               disabled={!form.overtimeEnabled}
               value={form.overtimeMultiplier}
               onChange={(e) => setForm({ ...form, overtimeMultiplier: Number(e.target.value) })}
@@ -472,6 +492,8 @@ export function AttendancePolicyTab({ policy, shifts = [], canEditPolicy = true,
           </p>
           <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-700 cursor-pointer">
             <input
+              id="attendance-payroll-policy-tab-allow-wfh"
+              name="allow-wfh"
               type="checkbox"
               checked={form.allowWfh}
               onChange={(e) => setForm({ ...form, allowWfh: e.target.checked })}
@@ -481,6 +503,8 @@ export function AttendancePolicyTab({ policy, shifts = [], canEditPolicy = true,
           </label>
           <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-700 cursor-pointer">
             <input
+              id="attendance-payroll-policy-tab-require-geo-location"
+              name="require-geo-location"
               type="checkbox"
               checked={form.requireGeoLocation}
               onChange={(e) => setForm({ ...form, requireGeoLocation: e.target.checked })}
@@ -496,8 +520,10 @@ export function AttendancePolicyTab({ policy, shifts = [], canEditPolicy = true,
         <p className="text-xs font-extrabold text-emerald-900">Default Annual Paid Leave Quotas (Days / Year)</p>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">Casual Leave (CL)</label>
+            <label htmlFor="attendance-payroll-policy-tab-casual-leave-cl" className="block text-[11px] font-bold text-slate-600 mb-1">Casual Leave (CL)</label>
             <input
+              id="attendance-payroll-policy-tab-casual-leave-cl"
+              name="casual-leave-cl"
               type="number"
               min={0}
               max={60}
@@ -513,8 +539,10 @@ export function AttendancePolicyTab({ policy, shifts = [], canEditPolicy = true,
             />
           </div>
           <div>
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">Sick Leave (SL)</label>
+            <label htmlFor="attendance-payroll-policy-tab-sick-leave-sl" className="block text-[11px] font-bold text-slate-600 mb-1">Sick Leave (SL)</label>
             <input
+              id="attendance-payroll-policy-tab-sick-leave-sl"
+              name="sick-leave-sl"
               type="number"
               min={0}
               max={60}
@@ -530,8 +558,10 @@ export function AttendancePolicyTab({ policy, shifts = [], canEditPolicy = true,
             />
           </div>
           <div>
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">Earned Leave (EL)</label>
+            <label htmlFor="attendance-payroll-policy-tab-earned-leave-el" className="block text-[11px] font-bold text-slate-600 mb-1">Earned Leave (EL)</label>
             <input
+              id="attendance-payroll-policy-tab-earned-leave-el"
+              name="earned-leave-el"
               type="number"
               min={0}
               max={60}

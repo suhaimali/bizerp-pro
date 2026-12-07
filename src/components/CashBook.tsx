@@ -199,6 +199,8 @@ export default function CashBook() {
             <div className="relative w-full sm:w-60">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
+                id="cash-book-search"
+                name="search"
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -219,11 +221,11 @@ export default function CashBook() {
                 </button>
               ))}
             </div>
-            <select value={accountFilter} onChange={(e) => setAccountFilter(e.target.value)} className="select-compact">
+            <select id="cash-book-account-filter" name="account-filter" value={accountFilter} onChange={(e) => setAccountFilter(e.target.value)} className="select-compact">
               <option value="ALL">All Accounts</option>
               {accounts.map((a) => <option key={a._id} value={a.name}>{a.name}</option>)}
             </select>
-            <select value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="select-compact">
+            <select id="cash-book-sort-by" name="sort-by" value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="select-compact">
               <option value="date_desc">Sort: Newest</option>
               <option value="date_asc">Sort: Oldest</option>
               <option value="amount_desc">Amount: High–Low</option>
@@ -318,37 +320,37 @@ export default function CashBook() {
             <form onSubmit={handleSaveTxn} className="p-5 space-y-3.5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Entry Type</label>
-                  <select value={txnForm.type} onChange={(e) => setTxnForm({ ...txnForm, type: e.target.value as any })} className="input-light">
+                  <label htmlFor="cash-book-entry-type" className="block text-xs font-bold text-slate-600 mb-1">Entry Type</label>
+                  <select id="cash-book-entry-type" name="entry-type" value={txnForm.type} onChange={(e) => setTxnForm({ ...txnForm, type: e.target.value as any })} className="input-light">
                     <option value="CashIn">Cash In (Deposit)</option>
                     <option value="CashOut">Cash Out (Withdrawal)</option>
                     {!editingTxn && <option value="Transfer">Account Transfer</option>}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Amount (₹) *</label>
-                  <input type="number" required min={1} step="0.01" value={txnForm.amount} onChange={(e) => setTxnForm({ ...txnForm, amount: Number(e.target.value) })} placeholder="e.g. 15000" className="input-light" />
+                  <label htmlFor="cash-book-amount" className="block text-xs font-bold text-slate-600 mb-1">Amount (₹) *</label>
+                  <input id="cash-book-amount" name="amount" type="number" required min={1} step="0.01" value={txnForm.amount} onChange={(e) => setTxnForm({ ...txnForm, amount: Number(e.target.value) })} placeholder="e.g. 15000" className="input-light" />
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">{txnForm.type === 'Transfer' ? 'From Account *' : 'Account *'}</label>
-                <select required value={txnForm.accountId} onChange={(e) => setTxnForm({ ...txnForm, accountId: e.target.value })} className="input-light">
+                <label htmlFor="cash-book-txn-form-account-id" className="block text-xs font-bold text-slate-600 mb-1">{txnForm.type === 'Transfer' ? 'From Account *' : 'Account *'}</label>
+                <select id="cash-book-txn-form-account-id" name="txn-form-account-id" required value={txnForm.accountId} onChange={(e) => setTxnForm({ ...txnForm, accountId: e.target.value })} className="input-light">
                   <option value="">-- Choose Account --</option>
                   {accounts.map((a) => <option key={a._id} value={a._id}>{a.name} ({formatINR(a.balance)})</option>)}
                 </select>
               </div>
               {txnForm.type === 'Transfer' && !editingTxn && (
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">To Account *</label>
-                  <select required value={txnForm.toAccountId} onChange={(e) => setTxnForm({ ...txnForm, toAccountId: e.target.value })} className="input-light">
+                  <label htmlFor="cash-book-to-account" className="block text-xs font-bold text-slate-600 mb-1">To Account *</label>
+                  <select id="cash-book-to-account" name="to-account" required value={txnForm.toAccountId} onChange={(e) => setTxnForm({ ...txnForm, toAccountId: e.target.value })} className="input-light">
                     <option value="">-- Choose Destination --</option>
                     {accounts.filter((a) => a._id !== txnForm.accountId).map((a) => <option key={a._id} value={a._id}>{a.name} ({formatINR(a.balance)})</option>)}
                   </select>
                 </div>
               )}
               <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">Description</label>
-                <textarea rows={2} value={txnForm.description} onChange={(e) => setTxnForm({ ...txnForm, description: e.target.value })} className="input-light" placeholder="Deposit, withdrawal, bank transfer..." />
+                <label htmlFor="cash-book-description" className="block text-xs font-bold text-slate-600 mb-1">Description</label>
+                <textarea id="cash-book-description" name="description" rows={2} value={txnForm.description} onChange={(e) => setTxnForm({ ...txnForm, description: e.target.value })} className="input-light" placeholder="Deposit, withdrawal, bank transfer..." />
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setShowTxnModal(false)} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg text-xs font-bold">Cancel</button>

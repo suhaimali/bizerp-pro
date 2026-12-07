@@ -281,7 +281,7 @@ export default function Sales() {
           <div className="flex flex-wrap items-center gap-2 flex-1">
             <div className="relative w-full sm:w-64">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search invoice # or customer..." className="input-light pl-9" />
+              <input id="sales-search" name="search" type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search invoice # or customer..." className="input-light pl-9" />
             </div>
             <div className="flex flex-wrap gap-1">
               {(['ALL', 'Paid', 'Partial', 'Unpaid'] as const).map((st) => (
@@ -290,11 +290,11 @@ export default function Sales() {
                 </button>
               ))}
             </div>
-            <select value={methodFilter} onChange={(e) => setMethodFilter(e.target.value)} className="select-compact">
+            <select id="sales-method-filter" name="method-filter" value={methodFilter} onChange={(e) => setMethodFilter(e.target.value)} className="select-compact">
               <option value="ALL">All Methods</option>
               {paymentMethods.map((m) => <option key={m} value={m}>{m}</option>)}
             </select>
-            <select value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="select-compact">
+            <select id="sales-sort-by" name="sort-by" value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="select-compact">
               <option value="date_desc">Sort: Newest</option>
               <option value="date_asc">Sort: Oldest</option>
               <option value="total_desc">Highest Total</option>
@@ -448,15 +448,15 @@ export default function Sales() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Customer *</label>
-                  <select required value={customerId} onChange={(e) => setCustomerId(e.target.value)} className="input-light">
+                  <label htmlFor="sales-customer" className="block text-xs font-bold text-slate-600 mb-1">Customer *</label>
+                  <select id="sales-customer" name="customer" required value={customerId} onChange={(e) => setCustomerId(e.target.value)} className="input-light">
                     <option value="">-- Choose Customer --</option>
                     {customers.map((c) => <option key={c._id} value={c._id}>{c.name} ({c.phone})</option>)}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Payment Method</label>
-                  <select value={paymentMethod} onChange={(e) => { setPaymentMethod(e.target.value); if (e.target.value === 'Credit') setAmountPaid('0'); }} className="input-light">
+                  <label htmlFor="sales-payment-method" className="block text-xs font-bold text-slate-600 mb-1">Payment Method</label>
+                  <select id="sales-payment-method" name="payment-method" value={paymentMethod} onChange={(e) => { setPaymentMethod(e.target.value); if (e.target.value === 'Credit') setAmountPaid('0'); }} className="input-light">
                     <option value="Cash">Cash</option>
                     <option value="Bank Transfer">Bank Transfer</option>
                     <option value="UPI">UPI / GPay</option>
@@ -468,11 +468,11 @@ export default function Sales() {
               </div>
 
               <div className="p-3.5 bg-indigo-50/50 rounded-xl border border-indigo-100 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <select onChange={(e) => { if (e.target.value) { addItem('Product', e.target.value); e.target.value = ''; } }} className="input-light bg-white" defaultValue="">
+                <select id="sales-select-6" name="select-6" onChange={(e) => { if (e.target.value) { addItem('Product', e.target.value); e.target.value = ''; } }} className="input-light bg-white" defaultValue="">
                   <option value="">+ Add Product from Inventory</option>
                   {products.map((p) => <option key={p._id} value={p._id}>{p.name} (Stock: {p.currentStock}) — {formatINR(p.sellingPrice)}</option>)}
                 </select>
-                <select onChange={(e) => { if (e.target.value) { addItem('Service', e.target.value); e.target.value = ''; } }} className="input-light bg-white" defaultValue="">
+                <select id="sales-select-7" name="select-7" onChange={(e) => { if (e.target.value) { addItem('Service', e.target.value); e.target.value = ''; } }} className="input-light bg-white" defaultValue="">
                   <option value="">+ Add Service</option>
                   {services.map((s) => <option key={s._id} value={s._id}>{s.name} — {formatINR(s.price)}</option>)}
                 </select>
@@ -498,12 +498,13 @@ export default function Sales() {
                       return (
                         <tr key={idx}>
                           <td className="py-2 px-3 font-bold text-slate-800">{it.name}</td>
-                          <td className="py-2 px-2"><input type="number" min={1} value={it.quantity} onChange={(e) => updateItemField(idx, 'quantity', Math.max(1, Number(e.target.value)))} placeholder="Qty" className="w-16 px-2 py-1 bg-slate-50 border border-slate-200 rounded text-xs" /></td>
-                          <td className="py-2 px-2"><input type="number" min={0} value={it.price} onChange={(e) => updateItemField(idx, 'price', Number(e.target.value))} placeholder="Rate" className="w-24 px-2 py-1 bg-slate-50 border border-slate-200 rounded text-xs" /></td>
-                          <td className="py-2 px-2"><input type="number" min={0} value={it.discount} onChange={(e) => updateItemField(idx, 'discount', Number(e.target.value))} placeholder="Disc" className="w-20 px-2 py-1 bg-slate-50 border border-slate-200 rounded text-xs" /></td>
+                          <td className="py-2 px-2"><input name="quantity" type="number" min={1} value={it.quantity} onChange={(e) => updateItemField(idx, 'quantity', Math.max(1, Number(e.target.value)))} placeholder="Qty" className="w-16 px-2 py-1 bg-slate-50 border border-slate-200 rounded text-xs" /></td>
+                          <td className="py-2 px-2"><input name="price" type="number" min={0} value={it.price} onChange={(e) => updateItemField(idx, 'price', Number(e.target.value))} placeholder="Rate" className="w-24 px-2 py-1 bg-slate-50 border border-slate-200 rounded text-xs" /></td>
+                          <td className="py-2 px-2"><input name="discount" type="number" min={0} value={it.discount} onChange={(e) => updateItemField(idx, 'discount', Number(e.target.value))} placeholder="Disc" className="w-20 px-2 py-1 bg-slate-50 border border-slate-200 rounded text-xs" /></td>
                           {applyGst && (
                             <td className="py-2 px-2">
                               <select
+                                name="gst-rate"
                                 value={it.gstRate}
                                 onChange={(e) => updateItemField(idx, 'gstRate', Number(e.target.value))}
                                 className="px-1.5 py-1 bg-slate-50 border border-slate-200 rounded text-xs font-semibold"
@@ -529,8 +530,8 @@ export default function Sales() {
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Notes</label>
-                  <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} className="input-light" placeholder="Payment terms, delivery notes..." />
+                  <label htmlFor="sales-notes" className="block text-xs font-bold text-slate-600 mb-1">Notes</label>
+                  <textarea id="sales-notes" name="notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} className="input-light" placeholder="Payment terms, delivery notes..." />
                 </div>
                 <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-1.5 text-xs">
                   <div className="flex justify-between"><span className="text-slate-500">Subtotal:</span><span className="font-bold">{formatINR(subtotal, true)}</span></div>
@@ -542,7 +543,7 @@ export default function Sales() {
                   </div>
                   <div className="flex justify-between text-sm font-black border-t border-slate-200 pt-1.5"><span>Grand Total:</span><span>{formatINR(grandTotal, true)}</span></div>
                   <div className="pt-1.5 flex items-center gap-2">
-                    <input type="number" min={0} max={grandTotal} step="0.01" value={amountPaid} onChange={(e) => setAmountPaid(e.target.value)} placeholder={`Paid (${grandTotal})`} className="input-light bg-white flex-1" />
+                    <input id="sales-amount-paid" name="amount-paid" type="number" min={0} max={grandTotal} step="0.01" value={amountPaid} onChange={(e) => setAmountPaid(e.target.value)} placeholder={`Paid (${grandTotal})`} className="input-light bg-white flex-1" />
                     <button type="button" onClick={() => setAmountPaid(String(grandTotal))} className="px-2.5 py-1.5 bg-emerald-100 text-emerald-700 rounded-lg text-[11px] font-bold">Full</button>
                     <button type="button" onClick={() => setAmountPaid('0')} className="px-2.5 py-1.5 bg-rose-100 text-rose-700 rounded-lg text-[11px] font-bold">Unpaid</button>
                   </div>

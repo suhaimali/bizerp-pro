@@ -21,7 +21,6 @@ import TablePagination, { usePagination } from '../TablePagination';
 import {
   Calendar,
   CheckCheck,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -266,10 +265,12 @@ export default function AttendanceDailyTab({
           {/* Kiosk Controls */}
           <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 items-end">
             <div>
-              <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
+              <label htmlFor="attendance-daily-tab-kiosk-emp-id" className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
                 {isSelfServiceOnly ? 'My Employee Profile' : 'Staff Member'}
               </label>
               <select
+                id="attendance-daily-tab-kiosk-emp-id"
+                name="kiosk-emp-id"
                 value={kioskEmpId}
                 disabled={isSelfServiceOnly}
                 onChange={(e) => setKioskEmpId(e.target.value)}
@@ -288,8 +289,10 @@ export default function AttendanceDailyTab({
             </div>
 
             <div>
-              <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Work Mode</label>
+              <label htmlFor="attendance-daily-tab-work-mode" className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Work Mode</label>
               <select
+                id="attendance-daily-tab-work-mode"
+                name="work-mode"
                 value={kioskMode}
                 onChange={(e) => {
                   const m = e.target.value as AttendanceWorkMode;
@@ -307,7 +310,7 @@ export default function AttendanceDailyTab({
             </div>
 
             <div>
-              <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1 flex items-center justify-between">
+              <label htmlFor="attendance-daily-tab-location-geofence" className="block text-[10px] font-bold text-slate-500 uppercase mb-1 flex items-center justify-between">
                 <span>Location / Geofence</span>
                 <button
                   type="button"
@@ -319,6 +322,8 @@ export default function AttendanceDailyTab({
                 </button>
               </label>
               <input
+                id="attendance-daily-tab-location-geofence"
+                name="location-geofence"
                 type="text"
                 value={kioskLocation}
                 onChange={(e) => setKioskLocation(e.target.value)}
@@ -414,6 +419,8 @@ export default function AttendanceDailyTab({
                 <div className="relative flex items-center px-1.5">
                   <Calendar className="w-3.5 h-3.5 text-indigo-600 mr-1.5 pointer-events-none" />
                   <input
+                    id="attendance-daily-tab-selected-date"
+                    name="selected-date"
                     type="date"
                     value={selectedDate}
                     onChange={(e) => e.target.value && onChangeDate(e.target.value)}
@@ -443,6 +450,8 @@ export default function AttendanceDailyTab({
               <div className="relative w-full sm:w-48">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
+                  id="attendance-daily-tab-search"
+                  name="search"
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
@@ -451,14 +460,14 @@ export default function AttendanceDailyTab({
                 />
               </div>
 
-              <select value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)} className="select-compact">
+              <select id="attendance-daily-tab-dept-filter" name="dept-filter" value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)} className="select-compact">
                 <option value="ALL">All Departments</option>
                 {departments.map((d) => (
                   <option key={d} value={d}>{d}</option>
                 ))}
               </select>
 
-              <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="select-compact">
+              <select id="attendance-daily-tab-status-filter" name="status-filter" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="select-compact">
                 <option value="ALL">All Status</option>
                 <option value="UNMARKED">Not Marked</option>
                 <option value="Present">Present</option>
@@ -570,6 +579,8 @@ export default function AttendanceDailyTab({
                 {canEdit && (
                   <th className="py-2.5 px-3 w-8">
                     <input
+                      id="attendance-daily-tab-filtered-rows-length"
+                      name="filtered-rows-length"
                       type="checkbox"
                       checked={filteredRows.length > 0 && selectedIds.size === filteredRows.length}
                       onChange={toggleSelectAll}
@@ -597,6 +608,7 @@ export default function AttendanceDailyTab({
                     {canEdit && (
                       <td className="py-2.5 px-3">
                         <input
+                          name="emp-id"
                           type="checkbox"
                           checked={selectedIds.has(emp._id)}
                           onChange={() => toggleSelect(emp._id)}

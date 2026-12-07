@@ -168,6 +168,8 @@ export default function AttendanceApprovalsTab({
             <div className="relative w-full sm:w-52">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
+                id="attendance-approvals-tab-reg-search"
+                name="reg-search"
                 type="text"
                 value={regSearch}
                 onChange={(e) => setRegSearch(e.target.value)}
@@ -332,6 +334,8 @@ export default function AttendanceApprovalsTab({
             <div className="relative w-full sm:w-48">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
+                id="attendance-approvals-tab-ot-search"
+                name="ot-search"
                 type="text"
                 value={otSearch}
                 onChange={(e) => setOtSearch(e.target.value)}
@@ -481,8 +485,10 @@ export default function AttendanceApprovalsTab({
             <form onSubmit={handleSubmitReg} className="p-5 space-y-3.5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Employee *</label>
+                  <label htmlFor="attendance-approvals-tab-employee" className="block text-[11px] font-bold text-slate-600 mb-1">Employee *</label>
                   <select
+                    id="attendance-approvals-tab-employee"
+                    name="employee"
                     required
                     disabled={isSelfServiceOnly}
                     value={form.employeeId}
@@ -495,15 +501,17 @@ export default function AttendanceApprovalsTab({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Attendance Date *</label>
-                  <input type="date" required value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} className="input-light" />
+                  <label htmlFor="attendance-approvals-tab-attendance-date" className="block text-[11px] font-bold text-slate-600 mb-1">Attendance Date *</label>
+                  <input id="attendance-approvals-tab-attendance-date" name="attendance-date" type="date" required value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} className="input-light" />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Request Type *</label>
+                  <label htmlFor="attendance-approvals-tab-request-type" className="block text-[11px] font-bold text-slate-600 mb-1">Request Type *</label>
                   <select
+                    id="attendance-approvals-tab-request-type"
+                    name="request-type"
                     value={form.requestType}
                     onChange={(e) => {
                       const rt = e.target.value as RegularizationType;
@@ -518,8 +526,8 @@ export default function AttendanceApprovalsTab({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Requested Status *</label>
-                  <select value={form.requestedStatus} onChange={(e) => setForm({ ...form, requestedStatus: e.target.value as AttendanceStatus })} className="input-light">
+                  <label htmlFor="attendance-approvals-tab-requested-status" className="block text-[11px] font-bold text-slate-600 mb-1">Requested Status *</label>
+                  <select id="attendance-approvals-tab-requested-status" name="requested-status" value={form.requestedStatus} onChange={(e) => setForm({ ...form, requestedStatus: e.target.value as AttendanceStatus })} className="input-light">
                     <option value="Present">Present</option>
                     <option value="WFH">WFH</option>
                     <option value="On Duty">On Duty</option>
@@ -530,18 +538,20 @@ export default function AttendanceApprovalsTab({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Requested Check-In</label>
-                  <input type="time" value={form.requestedCheckIn} onChange={(e) => setForm({ ...form, requestedCheckIn: e.target.value })} className="input-light" />
+                  <label htmlFor="attendance-approvals-tab-requested-check-in" className="block text-[11px] font-bold text-slate-600 mb-1">Requested Check-In</label>
+                  <input id="attendance-approvals-tab-requested-check-in" name="requested-check-in" type="time" value={form.requestedCheckIn} onChange={(e) => setForm({ ...form, requestedCheckIn: e.target.value })} className="input-light" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Requested Check-Out</label>
-                  <input type="time" value={form.requestedCheckOut} onChange={(e) => setForm({ ...form, requestedCheckOut: e.target.value })} className="input-light" />
+                  <label htmlFor="attendance-approvals-tab-requested-check-out" className="block text-[11px] font-bold text-slate-600 mb-1">Requested Check-Out</label>
+                  <input id="attendance-approvals-tab-requested-check-out" name="requested-check-out" type="time" value={form.requestedCheckOut} onChange={(e) => setForm({ ...form, requestedCheckOut: e.target.value })} className="input-light" />
                 </div>
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Justification / Reason *</label>
+                <label htmlFor="attendance-approvals-tab-justification-reason" className="block text-[11px] font-bold text-slate-600 mb-1">Justification / Reason *</label>
                 <textarea
+                  id="attendance-approvals-tab-justification-reason"
+                  name="justification-reason"
                   rows={2}
                   required
                   value={form.reason}

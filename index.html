@@ -11,7 +11,6 @@
     <meta name="theme-color" content="#FFFFFF" />
     <meta name="color-scheme" content="light" />
     <meta name="application-name" content="BizERP Pro" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="BizERP Pro" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -34,12 +33,22 @@
     <meta name="twitter:card" content="summary" />
   </head>
   <body class="bg-[#F4F7FB] text-slate-900 antialiased selection:bg-indigo-100 selection:text-indigo-900">
-    <div id="root">
-      <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,sans-serif;color:#64748b;font-size:13px;font-weight:600;">
-        Loading BizERP Pro...
-      </div>
-    </div>
+    <div id="root"></div>
     <script>
+      if (typeof window.__REACT_DEVTOOLS_GLOBAL_HOOK__ === 'undefined') {
+        var __nextDevtoolsId = 0;
+        window.__REACT_DEVTOOLS_GLOBAL_HOOK__ = {
+          renderers: new Map(),
+          supportsFiber: true,
+          checkDCE: function () {},
+          inject: function () {
+            return __nextDevtoolsId++;
+          },
+          onScheduleFiberRoot: function () {},
+          onCommitFiberRoot: function () {},
+          onCommitFiberUnmount: function () {},
+        };
+      }
       window.addEventListener('vite:preloadError', function () {
         window.location.reload();
       });

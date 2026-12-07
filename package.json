@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch --exclude \"src/**\" --exclude \"dist/**\" --exclude \"public/**\" server.ts",
+    "devtools": "node -e \"const env = { ...process.env }; delete env.NODE_OPTIONS; require('child_process').spawnSync(process.execPath, [require.resolve('react-devtools/bin.js')], { env, stdio: 'inherit' });\"",
     "build": "vite build",
     "start": "tsx server.ts --prod",
     "preview": "vite preview",
@@ -38,9 +39,13 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.1",
+    "react-devtools": "^8.0.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",
     "vite": "^8.3.0"
+  },
+  "allowScripts": {
+    "electron@23.3.13": true
   }
 }

@@ -238,7 +238,7 @@ export default function Purchases() {
           <div className="flex flex-wrap items-center gap-2 flex-1">
             <div className="relative w-full sm:w-64">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search purchase #, bill no, supplier..." className="input-light pl-9" />
+              <input id="purchases-search" name="search" type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search purchase #, bill no, supplier..." className="input-light pl-9" />
             </div>
             <div className="flex flex-wrap gap-1">
               {(['ALL', 'Paid', 'Partial', 'Unpaid'] as const).map((st) => (
@@ -247,11 +247,11 @@ export default function Purchases() {
                 </button>
               ))}
             </div>
-            <select value={methodFilter} onChange={(e) => setMethodFilter(e.target.value)} className="select-compact">
+            <select id="purchases-method-filter" name="method-filter" value={methodFilter} onChange={(e) => setMethodFilter(e.target.value)} className="select-compact">
               <option value="ALL">All Methods</option>
               {paymentMethods.map((m) => <option key={m} value={m}>{m}</option>)}
             </select>
-            <select value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="select-compact">
+            <select id="purchases-sort-by" name="sort-by" value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="select-compact">
               <option value="date_desc">Sort: Newest</option>
               <option value="date_asc">Sort: Oldest</option>
               <option value="total_desc">Highest Total</option>
@@ -394,19 +394,19 @@ export default function Purchases() {
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Supplier *</label>
-                  <select required value={supplierId} onChange={(e) => setSupplierId(e.target.value)} className="input-light">
+                  <label htmlFor="purchases-supplier" className="block text-xs font-bold text-slate-600 mb-1">Supplier *</label>
+                  <select id="purchases-supplier" name="supplier" required value={supplierId} onChange={(e) => setSupplierId(e.target.value)} className="input-light">
                     <option value="">-- Choose Supplier --</option>
                     {suppliers.map((s) => <option key={s._id} value={s._id}>{s.name}</option>)}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Supplier Bill #</label>
-                  <input type="text" value={supplierBillNumber} onChange={(e) => setSupplierBillNumber(e.target.value)} className="input-light" placeholder="INV-SUP-992" />
+                  <label htmlFor="purchases-supplier-bill" className="block text-xs font-bold text-slate-600 mb-1">Supplier Bill #</label>
+                  <input id="purchases-supplier-bill" name="supplier-bill" type="text" value={supplierBillNumber} onChange={(e) => setSupplierBillNumber(e.target.value)} className="input-light" placeholder="INV-SUP-992" />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Payment Method</label>
-                  <select value={paymentMethod} onChange={(e) => { setPaymentMethod(e.target.value); if (e.target.value === 'Credit') setAmountPaid('0'); }} className="input-light">
+                  <label htmlFor="purchases-payment-method" className="block text-xs font-bold text-slate-600 mb-1">Payment Method</label>
+                  <select id="purchases-payment-method" name="payment-method" value={paymentMethod} onChange={(e) => { setPaymentMethod(e.target.value); if (e.target.value === 'Credit') setAmountPaid('0'); }} className="input-light">
                     <option value="Cash">Cash</option>
                     <option value="Bank Transfer">Bank Transfer</option>
                     <option value="UPI">UPI</option>
@@ -416,7 +416,7 @@ export default function Purchases() {
                 </div>
               </div>
               <div className="p-3 bg-violet-50/50 rounded-xl border border-violet-100">
-                <select onChange={(e) => { if (e.target.value) { addProductItem(e.target.value); e.target.value = ''; } }} className="input-light bg-white" defaultValue="">
+                <select id="purchases-select-7" name="select-7" onChange={(e) => { if (e.target.value) { addProductItem(e.target.value); e.target.value = ''; } }} className="input-light bg-white" defaultValue="">
                   <option value="">+ Add Product to Purchase</option>
                   {products.map((p) => <option key={p._id} value={p._id}>{p.name} (Cost: {formatINR(p.purchasePrice)})</option>)}
                 </select>
@@ -440,11 +440,12 @@ export default function Purchases() {
                       return (
                         <tr key={idx}>
                           <td className="py-2 px-3 font-bold">{it.name}</td>
-                          <td className="py-2 px-2"><input type="number" min={1} value={it.quantity} onChange={(e) => setItems((prev) => prev.map((x, i) => (i === idx ? { ...x, quantity: Math.max(1, Number(e.target.value)) } : x)))} placeholder="Qty" className="w-16 px-2 py-1 bg-slate-50 border border-slate-200 rounded text-xs" /></td>
-                          <td className="py-2 px-2"><input type="number" min={0} value={it.purchaseRate} onChange={(e) => setItems((prev) => prev.map((x, i) => (i === idx ? { ...x, purchaseRate: Math.max(0, Number(e.target.value)) } : x)))} placeholder="Rate" className="w-24 px-2 py-1 bg-slate-50 border border-slate-200 rounded text-xs" /></td>
+                          <td className="py-2 px-2"><input name="quantity" type="number" min={1} value={it.quantity} onChange={(e) => setItems((prev) => prev.map((x, i) => (i === idx ? { ...x, quantity: Math.max(1, Number(e.target.value)) } : x)))} placeholder="Qty" className="w-16 px-2 py-1 bg-slate-50 border border-slate-200 rounded text-xs" /></td>
+                          <td className="py-2 px-2"><input name="purchase-rate" type="number" min={0} value={it.purchaseRate} onChange={(e) => setItems((prev) => prev.map((x, i) => (i === idx ? { ...x, purchaseRate: Math.max(0, Number(e.target.value)) } : x)))} placeholder="Rate" className="w-24 px-2 py-1 bg-slate-50 border border-slate-200 rounded text-xs" /></td>
                           {applyGst && (
                             <td className="py-2 px-2">
                               <select
+                                name="gst-rate"
                                 value={it.gstRate}
                                 onChange={(e) => setItems((prev) => prev.map((x, i) => (i === idx ? { ...x, gstRate: Number(e.target.value) } : x)))}
                                 className="px-1.5 py-1 bg-slate-50 border border-slate-200 rounded text-xs font-semibold"
@@ -467,8 +468,8 @@ export default function Purchases() {
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2.5">
-                  <div><label className="block text-xs font-bold text-slate-600 mb-1">Additional Charges (₹)</label><input type="number" min={0} value={additionalCharges} onChange={(e) => setAdditionalCharges(Number(e.target.value))} placeholder="e.g. 250 (freight / packaging)" className="input-light" /></div>
-                  <div><label className="block text-xs font-bold text-slate-600 mb-1">Notes</label><textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Supplier bill reference, delivery remarks..." className="input-light" /></div>
+                  <div><label htmlFor="purchases-additional-charges" className="block text-xs font-bold text-slate-600 mb-1">Additional Charges (₹)</label><input id="purchases-additional-charges" name="additional-charges" type="number" min={0} value={additionalCharges} onChange={(e) => setAdditionalCharges(Number(e.target.value))} placeholder="e.g. 250 (freight / packaging)" className="input-light" /></div>
+                  <div><label htmlFor="purchases-notes" className="block text-xs font-bold text-slate-600 mb-1">Notes</label><textarea id="purchases-notes" name="notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Supplier bill reference, delivery remarks..." className="input-light" /></div>
                 </div>
                 <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-1.5 text-xs">
                   <div className="flex justify-between"><span>Subtotal:</span><span className="font-bold">{formatINR(subtotal, true)}</span></div>
@@ -480,7 +481,7 @@ export default function Purchases() {
                   </div>
                   <div className="flex justify-between text-sm font-black border-t border-slate-200 pt-1.5"><span>Grand Total:</span><span>{formatINR(grandTotal, true)}</span></div>
                   <div className="pt-1.5 flex items-center gap-2">
-                    <input type="number" min={0} max={grandTotal} step="0.01" value={amountPaid} onChange={(e) => setAmountPaid(e.target.value)} placeholder={`Paid (${grandTotal})`} className="input-light bg-white flex-1" />
+                    <input id="purchases-amount-paid" name="amount-paid" type="number" min={0} max={grandTotal} step="0.01" value={amountPaid} onChange={(e) => setAmountPaid(e.target.value)} placeholder={`Paid (${grandTotal})`} className="input-light bg-white flex-1" />
                     <button type="button" onClick={() => setAmountPaid(String(grandTotal))} className="px-2.5 py-1.5 bg-emerald-100 text-emerald-700 rounded-lg text-[11px] font-bold">Full</button>
                     <button type="button" onClick={() => setAmountPaid('0')} className="px-2.5 py-1.5 bg-amber-100 text-amber-700 rounded-lg text-[11px] font-bold">Credit</button>
                   </div>

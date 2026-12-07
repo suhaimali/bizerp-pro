@@ -95,13 +95,21 @@ export default function Expenses() {
     setShowModal(true);
   };
 
+  const safeDateInput = (val?: string) => {
+    if (!val) return toLocalDateIso();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(val.trim())) return val.trim();
+    const d = new Date(val);
+    if (Number.isNaN(d.getTime())) return toLocalDateIso();
+    return toLocalDateIso(d);
+  };
+
   const openEditExpense = (ex: Expense) => {
     setTab('expense');
     setEditingId(ex._id);
     setCategory(ex.category);
     setDescription(ex.description || '');
     setAmount(String(ex.amount));
-    setDate(ex.date ? new Date(ex.date).toISOString().slice(0, 10) : toLocalDateIso());
+    setDate(safeDateInput(ex.date));
     setPaymentAccount(ex.paymentAccount);
     setPaymentMethod(ex.paymentMethod || 'Cash');
     setReferenceNumber(ex.referenceNumber || '');
@@ -115,7 +123,7 @@ export default function Expenses() {
     setCategory(inc.category);
     setDescription(inc.description || '');
     setAmount(String(inc.amount));
-    setDate(inc.date ? new Date(inc.date).toISOString().slice(0, 10) : toLocalDateIso());
+    setDate(safeDateInput(inc.date));
     setPaymentAccount(inc.paymentAccount);
     setPaymentMethod(inc.paymentMethod || 'Bank Transfer');
     setReferenceNumber(inc.referenceNumber || '');
@@ -453,6 +461,8 @@ export default function Expenses() {
             <div className="relative w-full sm:w-56">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
+                id="expenses-search"
+                name="search"
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -477,17 +487,17 @@ export default function Expenses() {
               ))}
             </div>
 
-            <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="select-compact">
+            <select id="expenses-category-filter" name="category-filter" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="select-compact">
               <option value="ALL">All Categories</option>
               {activeCategories.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
 
-            <select value={accountFilter} onChange={(e) => setAccountFilter(e.target.value)} className="select-compact">
+            <select id="expenses-account-filter" name="account-filter" value={accountFilter} onChange={(e) => setAccountFilter(e.target.value)} className="select-compact">
               <option value="ALL">All Accounts</option>
               {activeAccounts.map((a) => <option key={a} value={a}>{a}</option>)}
             </select>
 
-            <select value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="select-compact">
+            <select id="expenses-sort-by" name="sort-by" value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="select-compact">
               <option value="date_desc">Sort: Newest</option>
               <option value="date_asc">Sort: Oldest</option>
               <option value="amount_desc">Amount: High–Low</option>
@@ -563,6 +573,7 @@ export default function Expenses() {
                         </td>
                         <td className="py-2.5 px-3">
                           <select
+                            name="st"
                             aria-label={`Status for ${ex.expenseNumber}`}
                             value={st}
                             onChange={(e) => handleQuickExpenseStatus(ex, e.target.value as NonNullable<Expense['status']>)}
@@ -717,16 +728,18 @@ export default function Expenses() {
             <form onSubmit={handleSubmit} className="p-5 space-y-3.5 max-h-[85dvh] overflow-y-auto">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Category *</label>
-                  <select value={category} onChange={(e) => setCategory(e.target.value)} className="input-light">
+                  <label htmlFor="expenses-category" className="block text-xs font-bold text-slate-600 mb-1">Category *</label>
+                  <select id="expenses-category" name="category" value={category} onChange={(e) => setCategory(e.target.value)} className="input-light">
                     {(tab === 'expense' ? EXPENSE_CATS : INCOME_CATS).map((c) => (
                       <option key={c} value={c}>{c}</option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Amount (₹) *</label>
+                  <label htmlFor="expenses-amount" className="block text-xs font-bold text-slate-600 mb-1">Amount (₹) *</label>
                   <input
+                    id="expenses-amount"
+                    name="amount"
                     type="number"
                     required
                     min={1}
@@ -741,12 +754,12 @@ export default function Expenses() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Voucher Date *</label>
-                  <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} className="input-light" />
+                  <label htmlFor="expenses-voucher-date" className="block text-xs font-bold text-slate-600 mb-1">Voucher Date *</label>
+                  <input id="expenses-voucher-date" name="voucher-date" type="date" required value={date} onChange={(e) => setDate(e.target.value)} className="input-light" />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Status *</label>
-                  <select value={status} onChange={(e) => setStatus(e.target.value)} className="input-light">
+                  <label htmlFor="expenses-status" className="block text-xs font-bold text-slate-600 mb-1">Status *</label>
+                  <select id="expenses-status" name="status" value={status} onChange={(e) => setStatus(e.target.value)} className="input-light">
                     {tab === 'expense' ? (
                       <>
                         <option value="Paid">Paid</option>
@@ -765,8 +778,8 @@ export default function Expenses() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Payment Account</label>
-                  <select value={paymentAccount} onChange={(e) => setPaymentAccount(e.target.value)} className="input-light">
+                  <label htmlFor="expenses-payment-account" className="block text-xs font-bold text-slate-600 mb-1">Payment Account</label>
+                  <select id="expenses-payment-account" name="payment-account" value={paymentAccount} onChange={(e) => setPaymentAccount(e.target.value)} className="input-light">
                     {accounts.map((a) => (
                       <option key={a._id} value={a.name}>
                         {a.name} ({formatINR(a.balance)})
@@ -775,8 +788,8 @@ export default function Expenses() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Payment Mode</label>
-                  <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} className="input-light">
+                  <label htmlFor="expenses-payment-mode" className="block text-xs font-bold text-slate-600 mb-1">Payment Mode</label>
+                  <select id="expenses-payment-mode" name="payment-mode" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} className="input-light">
                     {PAYMENT_METHODS.map((m) => (
                       <option key={m} value={m}>{m}</option>
                     ))}
@@ -785,8 +798,10 @@ export default function Expenses() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">Bill / Reference #</label>
+                <label htmlFor="expenses-bill-reference" className="block text-xs font-bold text-slate-600 mb-1">Bill / Reference #</label>
                 <input
+                  id="expenses-bill-reference"
+                  name="bill-reference"
                   type="text"
                   value={referenceNumber}
                   onChange={(e) => setReferenceNumber(e.target.value)}
@@ -796,8 +811,10 @@ export default function Expenses() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">Description / Notes</label>
+                <label htmlFor="expenses-description-notes" className="block text-xs font-bold text-slate-600 mb-1">Description / Notes</label>
                 <textarea
+                  id="expenses-description-notes"
+                  name="description-notes"
                   rows={2}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}

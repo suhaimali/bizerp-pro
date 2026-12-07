@@ -173,6 +173,8 @@ export default function AuditLogs() {
             <div className="relative min-w-[200px] flex-1 max-w-xs">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
+                id="audit-logs-search"
+                name="search"
                 type="text"
                 value={search}
                 onChange={(e) => { setSearch(e.target.value); pagination.setPage(1); }}
@@ -198,6 +200,8 @@ export default function AuditLogs() {
             </div>
 
             <select
+              id="audit-logs-module-filter"
+              name="module-filter"
               value={moduleFilter}
               onChange={(e) => { setModuleFilter(e.target.value); pagination.setPage(1); }}
               className="select-compact"
@@ -346,8 +350,10 @@ export default function AuditLogs() {
             </div>
             <form onSubmit={handleAddNote} className="p-5 space-y-3.5">
               <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">Module / Category</label>
+                <label htmlFor="audit-logs-module-category" className="block text-xs font-bold text-slate-600 mb-1">Module / Category</label>
                 <input
+                  id="audit-logs-module-category"
+                  name="module-category"
                   type="text"
                   value={noteForm.collectionName}
                   onChange={(e) => setNoteForm({ ...noteForm, collectionName: e.target.value })}
@@ -356,8 +362,10 @@ export default function AuditLogs() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">Audit Note *</label>
+                <label htmlFor="audit-logs-audit-note" className="block text-xs font-bold text-slate-600 mb-1">Audit Note *</label>
                 <textarea
+                  id="audit-logs-audit-note"
+                  name="audit-note"
                   rows={3}
                   required
                   value={noteForm.note}

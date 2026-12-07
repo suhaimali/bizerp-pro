@@ -1,0 +1,6 @@
+{
+  "debug.javascript.autoAttachFilter": "disabled",
+  "debug.node.autoAttach": "off",
+  "debug.toolBarLocation": "hidden",
+  "terminal.integrated.defaultProfile.windows": "PowerShell"
+}

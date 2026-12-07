@@ -432,6 +432,8 @@ export default function TeamUsers() {
             <div className="relative flex-1 min-w-[200px] max-w-sm">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
+                id="team-users-search"
+                name="search"
                 type="text"
                 value={search}
                 onChange={(e) => { setSearch(e.target.value); setPage(1); }}
@@ -442,6 +444,8 @@ export default function TeamUsers() {
 
             <div className="flex flex-wrap items-center gap-2">
               <select
+                id="team-users-role-filter"
+                name="role-filter"
                 value={roleFilter}
                 onChange={(e) => { setRoleFilter(e.target.value); setPage(1); }}
                 className="select-compact"
@@ -453,6 +457,8 @@ export default function TeamUsers() {
               </select>
 
               <select
+                id="team-users-status-filter"
+                name="status-filter"
                 value={statusFilter}
                 onChange={(e) => { setStatusFilter(e.target.value as any); setPage(1); }}
                 className="select-compact"
@@ -463,6 +469,8 @@ export default function TeamUsers() {
               </select>
 
               <select
+                id="team-users-sort-by"
+                name="sort-by"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as any)}
                 className="select-compact"
@@ -664,8 +672,10 @@ export default function TeamUsers() {
             <form onSubmit={handleSave} className="p-5 space-y-3.5 overflow-y-auto">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Full Name *</label>
+                  <label htmlFor="team-users-full-name" className="block text-xs font-bold text-slate-600 mb-1">Full Name *</label>
                   <input
+                    id="team-users-full-name"
+                    name="full-name"
                     type="text"
                     required
                     value={form.name}
@@ -675,9 +685,12 @@ export default function TeamUsers() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Email Address *</label>
+                  <label htmlFor="team-users-email-address" className="block text-xs font-bold text-slate-600 mb-1">Email Address *</label>
                   <input
+                    id="team-users-email-address"
+                    name="email-address"
                     type="email"
+                    autoComplete="email"
                     required
                     value={form.email}
                     onChange={(e) => setForm({ ...form, email: e.target.value })}
@@ -689,11 +702,14 @@ export default function TeamUsers() {
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">
+                  <label htmlFor="team-users-password" className="block text-xs font-bold text-slate-600 mb-1">
                     {editingId ? 'New Password (optional)' : 'Password *'}
                   </label>
                   <input
+                    id="team-users-password"
+                    name="password"
                     type="password"
+                    autoComplete="new-password"
                     required={!editingId}
                     value={form.password}
                     onChange={(e) => setForm({ ...form, password: e.target.value })}
@@ -702,8 +718,10 @@ export default function TeamUsers() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Role</label>
+                  <label htmlFor="team-users-role" className="block text-xs font-bold text-slate-600 mb-1">Role</label>
                   <select
+                    id="team-users-role"
+                    name="role"
                     value={form.role}
                     onChange={(e) => {
                       const nextRole = e.target.value;
@@ -724,8 +742,10 @@ export default function TeamUsers() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Status</label>
+                  <label htmlFor="team-users-status" className="block text-xs font-bold text-slate-600 mb-1">Status</label>
                   <select
+                    id="team-users-status"
+                    name="status"
                     value={form.isActive ? 'Active' : 'Inactive'}
                     onChange={(e) => setForm({ ...form, isActive: e.target.value === 'Active' })}
                     className="input-light"

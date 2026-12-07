@@ -38,7 +38,6 @@ import {
   Image as ImageIcon,
   CheckCircle2,
   AlertTriangle,
-  Clock,
   MapPin,
   Phone,
   User,
@@ -843,6 +842,8 @@ export default function Vehicles() {
           <div className="relative flex-1 min-w-[220px] max-w-md">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
+              id="vehicles-search"
+              name="search"
               type="text"
               value={search}
               onChange={(e) => { setSearch(e.target.value); setPage(1); }}
@@ -877,6 +878,8 @@ export default function Vehicles() {
 
         <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
           <select
+            id="vehicles-status-filter"
+            name="status-filter"
             value={statusFilter}
             onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
             className="select-compact"
@@ -888,6 +891,8 @@ export default function Vehicles() {
           </select>
 
           <select
+            id="vehicles-type-filter"
+            name="type-filter"
             value={typeFilter}
             onChange={(e) => { setTypeFilter(e.target.value); setPage(1); }}
             className="select-compact"
@@ -899,6 +904,8 @@ export default function Vehicles() {
           </select>
 
           <select
+            id="vehicles-compliance-filter"
+            name="compliance-filter"
             value={complianceFilter}
             onChange={(e) => { setComplianceFilter(e.target.value as any); setPage(1); }}
             className="select-compact"
@@ -910,6 +917,8 @@ export default function Vehicles() {
           </select>
 
           <select
+            id="vehicles-sort-by"
+            name="sort-by"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as any)}
             className="select-compact"
@@ -1072,6 +1081,7 @@ export default function Vehicles() {
 
                         <td className="py-3 px-3.5">
                           <select
+                            name="v-status"
                             disabled={!canEdit}
                             value={v.status}
                             onChange={(e) => handleQuickStatusChange(v, e.target.value as VehicleStatus)}
@@ -1205,8 +1215,10 @@ export default function Vehicles() {
               {formTab === 'basic' && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Registration / Plate No *</label>
+                    <label htmlFor="vehicles-registration-plate-no" className="block text-[11px] font-bold text-slate-600 mb-1">Registration / Plate No *</label>
                     <input
+                      id="vehicles-registration-plate-no"
+                      name="registration-plate-no"
                       type="text"
                       required
                       value={form.registrationNumber || ''}
@@ -1216,8 +1228,10 @@ export default function Vehicles() {
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Vehicle Name / Model *</label>
+                    <label htmlFor="vehicles-vehicle-name-model" className="block text-[11px] font-bold text-slate-600 mb-1">Vehicle Name / Model *</label>
                     <input
+                      id="vehicles-vehicle-name-model"
+                      name="vehicle-name-model"
                       type="text"
                       required
                       value={form.vehicleName || ''}
@@ -1227,8 +1241,10 @@ export default function Vehicles() {
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Brand / Make</label>
+                    <label htmlFor="vehicles-brand-make" className="block text-[11px] font-bold text-slate-600 mb-1">Brand / Make</label>
                     <input
+                      id="vehicles-brand-make"
+                      name="brand-make"
                       type="text"
                       value={form.make || ''}
                       onChange={(e) => setForm({ ...form, make: e.target.value })}
@@ -1237,8 +1253,10 @@ export default function Vehicles() {
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Vehicle Type</label>
+                    <label htmlFor="vehicles-vehicle-type" className="block text-[11px] font-bold text-slate-600 mb-1">Vehicle Type</label>
                     <select
+                      id="vehicles-vehicle-type"
+                      name="vehicle-type"
                       value={form.vehicleType || 'Delivery Van'}
                       onChange={(e) => setForm({ ...form, vehicleType: e.target.value as VehicleType })}
                       className="input-light"
@@ -1249,8 +1267,10 @@ export default function Vehicles() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Current Status</label>
+                    <label htmlFor="vehicles-current-status" className="block text-[11px] font-bold text-slate-600 mb-1">Current Status</label>
                     <select
+                      id="vehicles-current-status"
+                      name="current-status"
                       value={form.status || 'Active'}
                       onChange={(e) => setForm({ ...form, status: e.target.value as VehicleStatus })}
                       className="input-light font-semibold"
@@ -1261,8 +1281,10 @@ export default function Vehicles() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Fuel Type</label>
+                    <label htmlFor="vehicles-fuel-type" className="block text-[11px] font-bold text-slate-600 mb-1">Fuel Type</label>
                     <select
+                      id="vehicles-fuel-type"
+                      name="fuel-type"
                       value={form.fuelType || 'Diesel'}
                       onChange={(e) => setForm({ ...form, fuelType: e.target.value as Vehicle['fuelType'] })}
                       className="input-light"
@@ -1273,8 +1295,10 @@ export default function Vehicles() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Load Capacity</label>
+                    <label htmlFor="vehicles-load-capacity" className="block text-[11px] font-bold text-slate-600 mb-1">Load Capacity</label>
                     <input
+                      id="vehicles-load-capacity"
+                      name="load-capacity"
                       type="text"
                       value={form.loadCapacity || ''}
                       onChange={(e) => setForm({ ...form, loadCapacity: e.target.value })}
@@ -1283,9 +1307,11 @@ export default function Vehicles() {
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Model Year / Color</label>
+                    <label htmlFor="vehicles-model-year-color" className="block text-[11px] font-bold text-slate-600 mb-1">Model Year / Color</label>
                     <div className="grid grid-cols-2 gap-2">
                       <input
+                        id="vehicles-model-year-color"
+                        name="model-year-color"
                         type="number"
                         value={form.year || ''}
                         onChange={(e) => setForm({ ...form, year: Number(e.target.value) })}
@@ -1293,6 +1319,8 @@ export default function Vehicles() {
                         className="input-light"
                       />
                       <input
+                        id="vehicles-color"
+                        name="color"
                         type="text"
                         value={form.color || ''}
                         onChange={(e) => setForm({ ...form, color: e.target.value })}
@@ -1302,8 +1330,10 @@ export default function Vehicles() {
                     </div>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Assigned Driver Name</label>
+                    <label htmlFor="vehicles-assigned-driver-name" className="block text-[11px] font-bold text-slate-600 mb-1">Assigned Driver Name</label>
                     <input
+                      id="vehicles-assigned-driver-name"
+                      name="assigned-driver-name"
                       type="text"
                       value={form.driverName || ''}
                       onChange={(e) => setForm({ ...form, driverName: e.target.value })}
@@ -1312,8 +1342,10 @@ export default function Vehicles() {
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Driver Phone</label>
+                    <label htmlFor="vehicles-driver-phone" className="block text-[11px] font-bold text-slate-600 mb-1">Driver Phone</label>
                     <input
+                      id="vehicles-driver-phone"
+                      name="driver-phone"
                       type="text"
                       value={form.driverPhone || ''}
                       onChange={(e) => setForm({ ...form, driverPhone: e.target.value })}
@@ -1322,8 +1354,10 @@ export default function Vehicles() {
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Odometer Reading (km)</label>
+                    <label htmlFor="vehicles-odometer-reading-km" className="block text-[11px] font-bold text-slate-600 mb-1">Odometer Reading (km)</label>
                     <input
+                      id="vehicles-odometer-reading-km"
+                      name="odometer-reading-km"
                       type="number"
                       min={0}
                       value={form.odometerKm ?? 0}
@@ -1333,8 +1367,10 @@ export default function Vehicles() {
                     />
                   </div>
                   <div className="sm:col-span-2 lg:col-span-3">
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Current Location / Route</label>
+                    <label htmlFor="vehicles-current-location-route" className="block text-[11px] font-bold text-slate-600 mb-1">Current Location / Route</label>
                     <input
+                      id="vehicles-current-location-route"
+                      name="current-location-route"
                       type="text"
                       value={form.currentLocation || ''}
                       onChange={(e) => setForm({ ...form, currentLocation: e.target.value })}
@@ -1343,8 +1379,10 @@ export default function Vehicles() {
                     />
                   </div>
                   <div className="sm:col-span-2 lg:col-span-3">
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Notes</label>
+                    <label htmlFor="vehicles-notes" className="block text-[11px] font-bold text-slate-600 mb-1">Notes</label>
                     <textarea
+                      id="vehicles-notes"
+                      name="notes"
                       rows={2}
                       value={form.notes || ''}
                       onChange={(e) => setForm({ ...form, notes: e.target.value })}
@@ -1358,8 +1396,10 @@ export default function Vehicles() {
               {formTab === 'compliance' && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">RC Number</label>
+                    <label htmlFor="vehicles-rc-number" className="block text-[11px] font-bold text-slate-600 mb-1">RC Number</label>
                     <input
+                      id="vehicles-rc-number"
+                      name="rc-number"
                       type="text"
                       value={form.rcNumber || ''}
                       onChange={(e) => setForm({ ...form, rcNumber: e.target.value })}
@@ -1368,8 +1408,10 @@ export default function Vehicles() {
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Chassis Number</label>
+                    <label htmlFor="vehicles-chassis-number" className="block text-[11px] font-bold text-slate-600 mb-1">Chassis Number</label>
                     <input
+                      id="vehicles-chassis-number"
+                      name="chassis-number"
                       type="text"
                       value={form.chassisNumber || ''}
                       onChange={(e) => setForm({ ...form, chassisNumber: e.target.value })}
@@ -1378,8 +1420,10 @@ export default function Vehicles() {
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Engine Number</label>
+                    <label htmlFor="vehicles-engine-number" className="block text-[11px] font-bold text-slate-600 mb-1">Engine Number</label>
                     <input
+                      id="vehicles-engine-number"
+                      name="engine-number"
                       type="text"
                       value={form.engineNumber || ''}
                       onChange={(e) => setForm({ ...form, engineNumber: e.target.value })}
@@ -1388,8 +1432,10 @@ export default function Vehicles() {
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Insurance Provider</label>
+                    <label htmlFor="vehicles-insurance-provider" className="block text-[11px] font-bold text-slate-600 mb-1">Insurance Provider</label>
                     <input
+                      id="vehicles-insurance-provider"
+                      name="insurance-provider"
                       type="text"
                       value={form.insuranceProvider || ''}
                       onChange={(e) => setForm({ ...form, insuranceProvider: e.target.value })}
@@ -1398,8 +1444,10 @@ export default function Vehicles() {
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Insurance Policy Number</label>
+                    <label htmlFor="vehicles-insurance-policy-number" className="block text-[11px] font-bold text-slate-600 mb-1">Insurance Policy Number</label>
                     <input
+                      id="vehicles-insurance-policy-number"
+                      name="insurance-policy-number"
                       type="text"
                       value={form.insurancePolicyNumber || ''}
                       onChange={(e) => setForm({ ...form, insurancePolicyNumber: e.target.value })}
@@ -1408,8 +1456,10 @@ export default function Vehicles() {
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Insurance Expiry Date</label>
+                    <label htmlFor="vehicles-insurance-expiry-date" className="block text-[11px] font-bold text-slate-600 mb-1">Insurance Expiry Date</label>
                     <input
+                      id="vehicles-insurance-expiry-date"
+                      name="insurance-expiry-date"
                       type="date"
                       value={form.insuranceExpiry || ''}
                       onChange={(e) => setForm({ ...form, insuranceExpiry: e.target.value })}
@@ -1417,8 +1467,10 @@ export default function Vehicles() {
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">PUC / Pollution Expiry</label>
+                    <label htmlFor="vehicles-puc-pollution-expiry" className="block text-[11px] font-bold text-slate-600 mb-1">PUC / Pollution Expiry</label>
                     <input
+                      id="vehicles-puc-pollution-expiry"
+                      name="puc-pollution-expiry"
                       type="date"
                       value={form.pucExpiry || ''}
                       onChange={(e) => setForm({ ...form, pucExpiry: e.target.value })}
@@ -1426,8 +1478,10 @@ export default function Vehicles() {
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Permit Expiry Date</label>
+                    <label htmlFor="vehicles-permit-expiry-date" className="block text-[11px] font-bold text-slate-600 mb-1">Permit Expiry Date</label>
                     <input
+                      id="vehicles-permit-expiry-date"
+                      name="permit-expiry-date"
                       type="date"
                       value={form.permitExpiry || ''}
                       onChange={(e) => setForm({ ...form, permitExpiry: e.target.value })}
@@ -1435,8 +1489,10 @@ export default function Vehicles() {
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Fitness Certificate Expiry</label>
+                    <label htmlFor="vehicles-fitness-certificate-expiry" className="block text-[11px] font-bold text-slate-600 mb-1">Fitness Certificate Expiry</label>
                     <input
+                      id="vehicles-fitness-certificate-expiry"
+                      name="fitness-certificate-expiry"
                       type="date"
                       value={form.fitnessExpiry || ''}
                       onChange={(e) => setForm({ ...form, fitnessExpiry: e.target.value })}
@@ -1444,8 +1500,10 @@ export default function Vehicles() {
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Purchase Date</label>
+                    <label htmlFor="vehicles-purchase-date" className="block text-[11px] font-bold text-slate-600 mb-1">Purchase Date</label>
                     <input
+                      id="vehicles-purchase-date"
+                      name="purchase-date"
                       type="date"
                       value={form.purchaseDate || ''}
                       onChange={(e) => setForm({ ...form, purchaseDate: e.target.value })}
@@ -1453,8 +1511,10 @@ export default function Vehicles() {
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Last Service Date</label>
+                    <label htmlFor="vehicles-last-service-date" className="block text-[11px] font-bold text-slate-600 mb-1">Last Service Date</label>
                     <input
+                      id="vehicles-last-service-date"
+                      name="last-service-date"
                       type="date"
                       value={form.lastServiceDate || ''}
                       onChange={(e) => setForm({ ...form, lastServiceDate: e.target.value })}
@@ -1462,8 +1522,10 @@ export default function Vehicles() {
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Next Service Due</label>
+                    <label htmlFor="vehicles-next-service-due" className="block text-[11px] font-bold text-slate-600 mb-1">Next Service Due</label>
                     <input
+                      id="vehicles-next-service-due"
+                      name="next-service-due"
                       type="date"
                       value={form.nextServiceDate || ''}
                       onChange={(e) => setForm({ ...form, nextServiceDate: e.target.value })}
@@ -1496,6 +1558,8 @@ export default function Vehicles() {
                     </div>
                     <div className="flex items-center gap-2">
                       <input
+                        id="vehicles-file-33"
+                        name="file-33"
                         ref={photoInputRef}
                         type="file"
                         accept="image/*"
@@ -1531,8 +1595,10 @@ export default function Vehicles() {
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                       <div>
-                        <label className="block text-[10.5px] font-bold text-slate-500 mb-1">Document Type</label>
+                        <label htmlFor="vehicles-document-type" className="block text-[10.5px] font-bold text-slate-500 mb-1">Document Type</label>
                         <select
+                          id="vehicles-document-type"
+                          name="document-type"
                           value={docCategory}
                           onChange={(e) => setDocCategory(e.target.value as VehicleDocCategory)}
                           className="input-light"
@@ -1543,8 +1609,10 @@ export default function Vehicles() {
                         </select>
                       </div>
                       <div>
-                        <label className="block text-[10.5px] font-bold text-slate-500 mb-1">Document Label (Optional)</label>
+                        <label htmlFor="vehicles-document-label-optional" className="block text-[10.5px] font-bold text-slate-500 mb-1">Document Label (Optional)</label>
                         <input
+                          id="vehicles-document-label-optional"
+                          name="document-label-optional"
                           type="text"
                           value={docTitle}
                           onChange={(e) => setDocTitle(e.target.value)}
@@ -1553,8 +1621,10 @@ export default function Vehicles() {
                         />
                       </div>
                       <div>
-                        <label className="block text-[10.5px] font-bold text-slate-500 mb-1">Expiry Date (Optional)</label>
+                        <label htmlFor="vehicles-expiry-date-optional" className="block text-[10.5px] font-bold text-slate-500 mb-1">Expiry Date (Optional)</label>
                         <input
+                          id="vehicles-expiry-date-optional"
+                          name="expiry-date-optional"
                           type="date"
                           value={docExpiry}
                           onChange={(e) => setDocExpiry(e.target.value)}
@@ -1579,6 +1649,8 @@ export default function Vehicles() {
                       }`}
                     >
                       <input
+                        id="vehicles-file-37"
+                        name="file-37"
                         ref={formDocInputRef}
                         type="file"
                         multiple
@@ -1719,6 +1791,8 @@ export default function Vehicles() {
                       {viewVehicle.registrationNumber}
                     </h3>
                     <select
+                      id="vehicles-view-vehicle-status"
+                      name="view-vehicle-status"
                       value={viewVehicle.status}
                       onChange={(e) => handleQuickStatusChange(viewVehicle, e.target.value as VehicleStatus)}
                       className={`px-2 py-0.5 rounded-lg text-[11px] font-bold border cursor-pointer focus:outline-none ${STATUS_STYLE[viewVehicle.status]}`}
@@ -1858,8 +1932,10 @@ export default function Vehicles() {
                 {canEdit && (
                 <div className="p-3.5 bg-white border-b border-slate-100 grid grid-cols-1 sm:grid-cols-4 gap-2 items-end">
                   <div>
-                    <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Category</label>
+                    <label htmlFor="vehicles-category" className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Category</label>
                     <select
+                      id="vehicles-category"
+                      name="category"
                       value={docCategory}
                       onChange={(e) => setDocCategory(e.target.value as VehicleDocCategory)}
                       className="input-light"
@@ -1870,8 +1946,10 @@ export default function Vehicles() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Title (Optional)</label>
+                    <label htmlFor="vehicles-title-optional" className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Title (Optional)</label>
                     <input
+                      id="vehicles-title-optional"
+                      name="title-optional"
                       type="text"
                       value={docTitle}
                       onChange={(e) => setDocTitle(e.target.value)}
@@ -1880,8 +1958,10 @@ export default function Vehicles() {
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Expiry (Optional)</label>
+                    <label htmlFor="vehicles-expiry-optional" className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Expiry (Optional)</label>
                     <input
+                      id="vehicles-expiry-optional"
+                      name="expiry-optional"
                       type="date"
                       value={docExpiry}
                       onChange={(e) => setDocExpiry(e.target.value)}
@@ -1890,6 +1970,8 @@ export default function Vehicles() {
                   </div>
                   <div>
                     <input
+                      id="vehicles-file-42"
+                      name="file-42"
                       ref={quickDocInputRef}
                       type="file"
                       multiple

@@ -144,8 +144,9 @@ export default function VehicleOverviewTab({
         });
       }
 
-      if (v.nextServiceOdometerKm && v.odometerKm >= v.nextServiceOdometerKm - 1000) {
-        const rem = v.nextServiceOdometerKm - v.odometerKm;
+      const currentOdo = Number(v.odometerKm || 0);
+      if (v.nextServiceOdometerKm && currentOdo >= v.nextServiceOdometerKm - 1000) {
+        const rem = v.nextServiceOdometerKm - currentOdo;
         alerts.push({
           vehicleId: v._id,
           registrationNumber: v.registrationNumber,
@@ -155,7 +156,7 @@ export default function VehicleOverviewTab({
           severity: rem <= 0 ? 'critical' : 'warning',
           detail:
             rem <= 0
-              ? `${v.odometerKm.toLocaleString('en-IN')} km (target ${v.nextServiceOdometerKm.toLocaleString('en-IN')} km)`
+              ? `${currentOdo.toLocaleString('en-IN')} km (target ${v.nextServiceOdometerKm.toLocaleString('en-IN')} km)`
               : `Only ${rem.toLocaleString('en-IN')} km left before ${v.nextServiceOdometerKm.toLocaleString('en-IN')} km service`
         });
       }

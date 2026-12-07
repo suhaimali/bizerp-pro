@@ -8,6 +8,7 @@ import {
   VehicleServiceType
 } from '../../types';
 import { formatDate, formatINR } from '../../utils/format';
+import { shiftDateIso, toLocalDateIso } from '../../utils/attendanceCalc';
 import { exportToCsv } from '../../utils/exportCsv';
 import { exportTablePdf, pdfMoney } from '../../utils/exportPdf';
 import { useUI } from '../ToastContext';
@@ -75,7 +76,7 @@ export default function VehicleServicesTab({
   const [editing, setEditing] = useState<VehicleServiceRecord | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = toLocalDateIso();
   const [form, setForm] = useState({
     vehicleId: vehicles[0]?._id || '',
     serviceType: 'Periodic Service' as VehicleServiceType,
@@ -94,7 +95,7 @@ export default function VehicleServicesTab({
   const openCreateModal = (vehId?: string) => {
     const target = vehicles.find((v) => v._id === vehId) || vehicles[0];
     setEditing(null);
-    const nextDate = new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10);
+    const nextDate = shiftDateIso(todayIso, 90);
     setForm({
       vehicleId: target?._id || '',
       serviceType: 'Periodic Service',
@@ -265,6 +266,8 @@ export default function VehicleServicesTab({
           <div className="relative min-w-[210px] flex-1 max-w-xs">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
+              id="vehicle-services-tab-search"
+              name="search"
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -272,13 +275,13 @@ export default function VehicleServicesTab({
               className="input-light pl-9"
             />
           </div>
-          <select value={vehicleFilter} onChange={(e) => setVehicleFilter(e.target.value)} className="select-compact">
+          <select id="vehicle-services-tab-vehicle-filter" name="vehicle-filter" value={vehicleFilter} onChange={(e) => setVehicleFilter(e.target.value)} className="select-compact">
             <option value="ALL">All Vehicles</option>
             {vehicles.map((v) => (
               <option key={v._id} value={v._id}>{v.registrationNumber} — {v.vehicleName}</option>
             ))}
           </select>
-          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="select-compact">
+          <select id="vehicle-services-tab-status-filter" name="status-filter" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="select-compact">
             <option value="ALL">All Statuses</option>
             {SERVICE_STATUSES.map((st) => (
               <option key={st} value={st}>{st}</option>
@@ -436,8 +439,10 @@ export default function VehicleServicesTab({
             <form onSubmit={handleSave} className="p-5 space-y-3.5 overflow-y-auto text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Vehicle *</label>
+                  <label htmlFor="vehicle-services-tab-vehicle" className="block text-[11px] font-bold text-slate-600 mb-1">Vehicle *</label>
                   <select
+                    id="vehicle-services-tab-vehicle"
+                    name="vehicle"
                     required
                     value={form.vehicleId}
                     onChange={(e) => {
@@ -456,8 +461,10 @@ export default function VehicleServicesTab({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Service Type *</label>
+                  <label htmlFor="vehicle-services-tab-service-type" className="block text-[11px] font-bold text-slate-600 mb-1">Service Type *</label>
                   <select
+                    id="vehicle-services-tab-service-type"
+                    name="service-type"
                     value={form.serviceType}
                     onChange={(e) => setForm({ ...form, serviceType: e.target.value as VehicleServiceType })}
                     className="input-light"
@@ -468,49 +475,49 @@ export default function VehicleServicesTab({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Service Date *</label>
-                  <input type="date" required value={form.serviceDate} onChange={(e) => setForm({ ...form, serviceDate: e.target.value })} className="input-light" />
+                  <label htmlFor="vehicle-services-tab-service-date" className="block text-[11px] font-bold text-slate-600 mb-1">Service Date *</label>
+                  <input id="vehicle-services-tab-service-date" name="service-date" type="date" required value={form.serviceDate} onChange={(e) => setForm({ ...form, serviceDate: e.target.value })} className="input-light" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Status *</label>
-                  <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as VehicleServiceStatus })} className="input-light">
+                  <label htmlFor="vehicle-services-tab-status" className="block text-[11px] font-bold text-slate-600 mb-1">Status *</label>
+                  <select id="vehicle-services-tab-status" name="status" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as VehicleServiceStatus })} className="input-light">
                     {SERVICE_STATUSES.map((st) => (
                       <option key={st} value={st}>{st}</option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Odometer at Service (km)</label>
-                  <input type="number" min={0} value={form.odometerKm} onChange={(e) => setForm({ ...form, odometerKm: Number(e.target.value) })} className="input-light" />
+                  <label htmlFor="vehicle-services-tab-odometer-at-service-km" className="block text-[11px] font-bold text-slate-600 mb-1">Odometer at Service (km)</label>
+                  <input id="vehicle-services-tab-odometer-at-service-km" name="odometer-at-service-km" type="number" min={0} value={form.odometerKm} onChange={(e) => setForm({ ...form, odometerKm: Number(e.target.value) })} className="input-light" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Total Cost (₹) *</label>
-                  <input type="number" min={0} required value={form.cost} onChange={(e) => setForm({ ...form, cost: Number(e.target.value) })} className="input-light" />
+                  <label htmlFor="vehicle-services-tab-total-cost" className="block text-[11px] font-bold text-slate-600 mb-1">Total Cost (₹) *</label>
+                  <input id="vehicle-services-tab-total-cost" name="total-cost" type="number" min={0} required value={form.cost} onChange={(e) => setForm({ ...form, cost: Number(e.target.value) })} className="input-light" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Next Service Due Date</label>
-                  <input type="date" value={form.nextServiceDate} onChange={(e) => setForm({ ...form, nextServiceDate: e.target.value })} className="input-light" />
+                  <label htmlFor="vehicle-services-tab-next-service-due-date" className="block text-[11px] font-bold text-slate-600 mb-1">Next Service Due Date</label>
+                  <input id="vehicle-services-tab-next-service-due-date" name="next-service-due-date" type="date" value={form.nextServiceDate} onChange={(e) => setForm({ ...form, nextServiceDate: e.target.value })} className="input-light" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Next Service Odometer (km)</label>
-                  <input type="number" min={0} value={form.nextServiceOdometerKm} onChange={(e) => setForm({ ...form, nextServiceOdometerKm: e.target.value })} placeholder="e.g. 40000" className="input-light" />
+                  <label htmlFor="vehicle-services-tab-next-service-odometer-km" className="block text-[11px] font-bold text-slate-600 mb-1">Next Service Odometer (km)</label>
+                  <input id="vehicle-services-tab-next-service-odometer-km" name="next-service-odometer-km" type="number" min={0} value={form.nextServiceOdometerKm} onChange={(e) => setForm({ ...form, nextServiceOdometerKm: e.target.value })} placeholder="e.g. 40000" className="input-light" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Workshop / Service Center</label>
-                  <input type="text" value={form.workshopName} onChange={(e) => setForm({ ...form, workshopName: e.target.value })} placeholder="e.g. Tata Authorized Workshop" className="input-light" />
+                  <label htmlFor="vehicle-services-tab-workshop-service-center" className="block text-[11px] font-bold text-slate-600 mb-1">Workshop / Service Center</label>
+                  <input id="vehicle-services-tab-workshop-service-center" name="workshop-service-center" type="text" value={form.workshopName} onChange={(e) => setForm({ ...form, workshopName: e.target.value })} placeholder="e.g. Tata Authorized Workshop" className="input-light" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Bill / Job Card #</label>
-                  <input type="text" value={form.billNumber} onChange={(e) => setForm({ ...form, billNumber: e.target.value })} placeholder="SRV-2026-101" className="input-light" />
+                  <label htmlFor="vehicle-services-tab-bill-job-card" className="block text-[11px] font-bold text-slate-600 mb-1">Bill / Job Card #</label>
+                  <input id="vehicle-services-tab-bill-job-card" name="bill-job-card" type="text" value={form.billNumber} onChange={(e) => setForm({ ...form, billNumber: e.target.value })} placeholder="SRV-2026-101" className="input-light" />
                 </div>
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Parts Replaced &amp; Work Summary</label>
-                <input type="text" value={form.partsReplaced} onChange={(e) => setForm({ ...form, partsReplaced: e.target.value })} placeholder="Engine oil, filters, brake pads..." className="input-light" />
+                <label htmlFor="vehicle-services-tab-parts-replaced-and-work" className="block text-[11px] font-bold text-slate-600 mb-1">Parts Replaced &amp; Work Summary</label>
+                <input id="vehicle-services-tab-parts-replaced-and-work" name="parts-replaced-and-work" type="text" value={form.partsReplaced} onChange={(e) => setForm({ ...form, partsReplaced: e.target.value })} placeholder="Engine oil, filters, brake pads..." className="input-light" />
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Notes</label>
-                <textarea rows={2} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} className="input-light resize-none" />
+                <label htmlFor="vehicle-services-tab-notes" className="block text-[11px] font-bold text-slate-600 mb-1">Notes</label>
+                <textarea id="vehicle-services-tab-notes" name="notes" rows={2} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} className="input-light resize-none" />
               </div>
 
               <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">

@@ -248,9 +248,9 @@ export default function Staff({ onNavigate }: StaffProps) {
             </div>
             <div className="relative w-full sm:w-56">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search staff, role, month..." className="input-light pl-9" />
+              <input id="staff-search" name="search" type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search staff, role, month..." className="input-light pl-9" />
             </div>
-            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="select-compact">
+            <select id="staff-status-filter" name="status-filter" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="select-compact">
               <option value="ALL">All Status</option>
               {tab === 'staff' ? (
                 <>
@@ -265,12 +265,12 @@ export default function Staff({ onNavigate }: StaffProps) {
               )}
             </select>
             {tab === 'payroll' && (
-              <select value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)} className="select-compact">
+              <select id="staff-month-filter" name="month-filter" value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)} className="select-compact">
                 <option value="ALL">All Months</option>
                 {months.map((m) => <option key={m} value={m}>{m}</option>)}
               </select>
             )}
-            <select value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="select-compact">
+            <select id="staff-sort-by" name="sort-by" value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="select-compact">
               <option value="default">Sort: Default</option>
               <option value="amount_desc">Salary: High–Low</option>
               <option value="amount_asc">Salary: Low–High</option>
@@ -401,28 +401,28 @@ export default function Staff({ onNavigate }: StaffProps) {
             </div>
             <form onSubmit={handleSaveEmp} className="p-5 space-y-3.5">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Emp Code</label><input type="text" value={empForm.employeeCode} onChange={(e) => setEmpForm({ ...empForm, employeeCode: e.target.value.toUpperCase() })} placeholder="EMP-001" className="input-light font-mono" /></div>
-                <div className="sm:col-span-2"><label className="block text-xs font-bold text-slate-600 mb-1">Full Name *</label><input type="text" required value={empForm.name} onChange={(e) => setEmpForm({ ...empForm, name: e.target.value })} placeholder="e.g. Priya Sharma" className="input-light" /></div>
+                <div><label htmlFor="staff-emp-code" className="block text-xs font-bold text-slate-600 mb-1">Emp Code</label><input id="staff-emp-code" name="emp-code" type="text" value={empForm.employeeCode} onChange={(e) => setEmpForm({ ...empForm, employeeCode: e.target.value.toUpperCase() })} placeholder="EMP-001" className="input-light font-mono" /></div>
+                <div className="sm:col-span-2"><label htmlFor="staff-full-name" className="block text-xs font-bold text-slate-600 mb-1">Full Name *</label><input id="staff-full-name" name="full-name" type="text" required value={empForm.name} onChange={(e) => setEmpForm({ ...empForm, name: e.target.value })} placeholder="e.g. Priya Sharma" className="input-light" /></div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Phone *</label><input type="text" required value={empForm.phone} onChange={(e) => setEmpForm({ ...empForm, phone: e.target.value })} placeholder="e.g. 9822334455" className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Email</label><input type="email" value={empForm.email} onChange={(e) => setEmpForm({ ...empForm, email: e.target.value })} placeholder="e.g. priya@bizerppro.in" className="input-light" /></div>
+                <div><label htmlFor="staff-phone" className="block text-xs font-bold text-slate-600 mb-1">Phone *</label><input id="staff-phone" name="phone" type="text" required value={empForm.phone} onChange={(e) => setEmpForm({ ...empForm, phone: e.target.value })} placeholder="e.g. 9822334455" className="input-light" /></div>
+                <div><label htmlFor="staff-email" className="block text-xs font-bold text-slate-600 mb-1">Email</label><input id="staff-email" name="email" type="email" autoComplete="email" value={empForm.email} onChange={(e) => setEmpForm({ ...empForm, email: e.target.value })} placeholder="e.g. priya@bizerppro.in" className="input-light" /></div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Department</label><input type="text" value={empForm.department} onChange={(e) => setEmpForm({ ...empForm, department: e.target.value })} placeholder="Accounts, Sales, Warehouse..." className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Designation *</label><input type="text" required value={empForm.designation} onChange={(e) => setEmpForm({ ...empForm, designation: e.target.value })} placeholder="e.g. Senior Accounts Manager" className="input-light" /></div>
+                <div><label htmlFor="staff-department" className="block text-xs font-bold text-slate-600 mb-1">Department</label><input id="staff-department" name="department" type="text" value={empForm.department} onChange={(e) => setEmpForm({ ...empForm, department: e.target.value })} placeholder="Accounts, Sales, Warehouse..." className="input-light" /></div>
+                <div><label htmlFor="staff-designation" className="block text-xs font-bold text-slate-600 mb-1">Designation *</label><input id="staff-designation" name="designation" type="text" required value={empForm.designation} onChange={(e) => setEmpForm({ ...empForm, designation: e.target.value })} placeholder="e.g. Senior Accounts Manager" className="input-light" /></div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Assigned Shift</label>
-                  <select value={empForm.shiftId} onChange={(e) => setEmpForm({ ...empForm, shiftId: e.target.value })} className="input-light">
+                  <label htmlFor="staff-assigned-shift" className="block text-xs font-bold text-slate-600 mb-1">Assigned Shift</label>
+                  <select id="staff-assigned-shift" name="assigned-shift" value={empForm.shiftId} onChange={(e) => setEmpForm({ ...empForm, shiftId: e.target.value })} className="input-light">
                     <option value="">Default Shift</option>
                     {shifts.map((sh) => <option key={sh._id} value={sh._id}>{sh.name} ({sh.startTime}–{sh.endTime})</option>)}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Work Mode</label>
-                  <select value={empForm.workMode} onChange={(e) => setEmpForm({ ...empForm, workMode: e.target.value as any })} className="input-light">
+                  <label htmlFor="staff-work-mode" className="block text-xs font-bold text-slate-600 mb-1">Work Mode</label>
+                  <select id="staff-work-mode" name="work-mode" value={empForm.workMode} onChange={(e) => setEmpForm({ ...empForm, workMode: e.target.value as any })} className="input-light">
                     <option value="On-Site">On-Site</option>
                     <option value="Hybrid">Hybrid</option>
                     <option value="Remote">Remote</option>
@@ -431,8 +431,8 @@ export default function Staff({ onNavigate }: StaffProps) {
                 </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Salary (₹) *</label><input type="number" min={0} required value={empForm.salary} onChange={(e) => setEmpForm({ ...empForm, salary: Number(e.target.value) })} placeholder="e.g. 25000" className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Status</label><select value={empForm.status} onChange={(e) => setEmpForm({ ...empForm, status: e.target.value as any })} className="input-light"><option value="Active">Active</option><option value="Inactive">Inactive</option></select></div>
+                <div><label htmlFor="staff-salary" className="block text-xs font-bold text-slate-600 mb-1">Salary (₹) *</label><input id="staff-salary" name="salary" type="number" min={0} required value={empForm.salary} onChange={(e) => setEmpForm({ ...empForm, salary: Number(e.target.value) })} placeholder="e.g. 25000" className="input-light" /></div>
+                <div><label htmlFor="staff-status" className="block text-xs font-bold text-slate-600 mb-1">Status</label><select id="staff-status" name="status" value={empForm.status} onChange={(e) => setEmpForm({ ...empForm, status: e.target.value as any })} className="input-light"><option value="Active">Active</option><option value="Inactive">Inactive</option></select></div>
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setShowEmpModal(false)} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg text-xs font-bold">Cancel</button>
@@ -452,16 +452,16 @@ export default function Staff({ onNavigate }: StaffProps) {
             </div>
             <form onSubmit={handleSaveSal} className="p-5 space-y-3.5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Employee *</label><select required disabled={Boolean(editingSal)} value={salForm.employeeId} onChange={(e) => { const emp = employees.find((x) => x._id === e.target.value); setSalForm({ ...salForm, employeeId: e.target.value, basicSalary: emp ? emp.salary : salForm.basicSalary }); }} className="input-light"><option value="">-- Select --</option>{employees.map((e) => <option key={e._id} value={e._id}>{e.name}</option>)}</select></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Month *</label><input type="month" required value={salForm.month} onChange={(e) => setSalForm({ ...salForm, month: e.target.value })} className="input-light" /></div>
+                <div><label htmlFor="staff-employee" className="block text-xs font-bold text-slate-600 mb-1">Employee *</label><select id="staff-employee" name="employee" required disabled={Boolean(editingSal)} value={salForm.employeeId} onChange={(e) => { const emp = employees.find((x) => x._id === e.target.value); setSalForm({ ...salForm, employeeId: e.target.value, basicSalary: emp ? emp.salary : salForm.basicSalary }); }} className="input-light"><option value="">-- Select --</option>{employees.map((e) => <option key={e._id} value={e._id}>{e.name}</option>)}</select></div>
+                <div><label htmlFor="staff-month" className="block text-xs font-bold text-slate-600 mb-1">Month *</label><input id="staff-month" name="month" type="month" required value={salForm.month} onChange={(e) => setSalForm({ ...salForm, month: e.target.value })} className="input-light" /></div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Basic (₹)</label><input type="number" min={0} required value={salForm.basicSalary} onChange={(e) => setSalForm({ ...salForm, basicSalary: Number(e.target.value) })} placeholder="e.g. 25000" className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Allowances</label><input type="number" min={0} value={salForm.allowances} onChange={(e) => setSalForm({ ...salForm, allowances: Number(e.target.value) })} placeholder="e.g. 2000" className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Deductions</label><input type="number" min={0} value={salForm.deductions} onChange={(e) => setSalForm({ ...salForm, deductions: Number(e.target.value) })} placeholder="e.g. 500" className="input-light" /></div>
+                <div><label htmlFor="staff-basic" className="block text-xs font-bold text-slate-600 mb-1">Basic (₹)</label><input id="staff-basic" name="basic" type="number" min={0} required value={salForm.basicSalary} onChange={(e) => setSalForm({ ...salForm, basicSalary: Number(e.target.value) })} placeholder="e.g. 25000" className="input-light" /></div>
+                <div><label htmlFor="staff-allowances" className="block text-xs font-bold text-slate-600 mb-1">Allowances</label><input id="staff-allowances" name="allowances" type="number" min={0} value={salForm.allowances} onChange={(e) => setSalForm({ ...salForm, allowances: Number(e.target.value) })} placeholder="e.g. 2000" className="input-light" /></div>
+                <div><label htmlFor="staff-deductions" className="block text-xs font-bold text-slate-600 mb-1">Deductions</label><input id="staff-deductions" name="deductions" type="number" min={0} value={salForm.deductions} onChange={(e) => setSalForm({ ...salForm, deductions: Number(e.target.value) })} placeholder="e.g. 500" className="input-light" /></div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-center">
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Status</label><select value={salForm.status} onChange={(e) => setSalForm({ ...salForm, status: e.target.value as any })} className="input-light"><option value="Pending">Pending</option><option value="Paid">Paid</option></select></div>
+                <div><label htmlFor="staff-status-2" className="block text-xs font-bold text-slate-600 mb-1">Status</label><select id="staff-status-2" name="status" value={salForm.status} onChange={(e) => setSalForm({ ...salForm, status: e.target.value as any })} className="input-light"><option value="Pending">Pending</option><option value="Paid">Paid</option></select></div>
                 <div className="p-2.5 bg-emerald-50 rounded-xl border border-emerald-200 text-right"><p className="text-[10px] font-bold text-emerald-700 uppercase">Net Payable</p><p className="text-base font-black text-emerald-700">{formatINR(netPreview)}</p></div>
               </div>
               <div className="flex justify-end gap-2 pt-2">

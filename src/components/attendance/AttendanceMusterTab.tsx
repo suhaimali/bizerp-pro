@@ -145,6 +145,8 @@ export default function AttendanceMusterTab({
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
             <input
+              id="attendance-muster-tab-month"
+              name="month"
               type="month"
               value={month}
               onChange={(e) => e.target.value && onChangeMonth(e.target.value)}
@@ -163,6 +165,8 @@ export default function AttendanceMusterTab({
           <div className="relative w-full sm:w-52">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
+              id="attendance-muster-tab-search"
+              name="search"
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -171,7 +175,7 @@ export default function AttendanceMusterTab({
             />
           </div>
 
-          <select value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)} className="select-compact">
+          <select id="attendance-muster-tab-dept-filter" name="dept-filter" value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)} className="select-compact">
             <option value="ALL">All Departments</option>
             {departments.map((d) => <option key={d} value={d}>{d}</option>)}
           </select>

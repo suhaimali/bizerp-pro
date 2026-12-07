@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../../services/api';
 import { Settings, Vehicle, VehicleTripRecord, VehicleTripStatus } from '../../types';
 import { formatDate, formatINR } from '../../utils/format';
+import { toLocalDateIso } from '../../utils/attendanceCalc';
 import { exportToCsv } from '../../utils/exportCsv';
 import { exportTablePdf, pdfMoney } from '../../utils/exportPdf';
 import { useUI } from '../ToastContext';
@@ -62,7 +63,7 @@ export default function VehicleTripsTab({
   const [editing, setEditing] = useState<VehicleTripRecord | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = toLocalDateIso();
   const [form, setForm] = useState({
     tripNumber: '',
     vehicleId: vehicles[0]?._id || '',
@@ -281,6 +282,8 @@ export default function VehicleTripsTab({
           <div className="relative min-w-[210px] flex-1 max-w-xs">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
+              id="vehicle-trips-tab-search"
+              name="search"
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -288,13 +291,13 @@ export default function VehicleTripsTab({
               className="input-light pl-9"
             />
           </div>
-          <select value={vehicleFilter} onChange={(e) => setVehicleFilter(e.target.value)} className="select-compact">
+          <select id="vehicle-trips-tab-vehicle-filter" name="vehicle-filter" value={vehicleFilter} onChange={(e) => setVehicleFilter(e.target.value)} className="select-compact">
             <option value="ALL">All Vehicles</option>
             {vehicles.map((v) => (
               <option key={v._id} value={v._id}>{v.registrationNumber} — {v.vehicleName}</option>
             ))}
           </select>
-          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="select-compact">
+          <select id="vehicle-trips-tab-status-filter" name="status-filter" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="select-compact">
             <option value="ALL">All Statuses</option>
             {TRIP_STATUSES.map((st) => (
               <option key={st} value={st}>{st}</option>
@@ -440,12 +443,14 @@ export default function VehicleTripsTab({
             <form onSubmit={handleSave} className="p-5 space-y-3.5 overflow-y-auto text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Trip Sheet #</label>
-                  <input type="text" required value={form.tripNumber} onChange={(e) => setForm({ ...form, tripNumber: e.target.value })} className="input-light" />
+                  <label htmlFor="vehicle-trips-tab-trip-sheet" className="block text-[11px] font-bold text-slate-600 mb-1">Trip Sheet #</label>
+                  <input id="vehicle-trips-tab-trip-sheet" name="trip-sheet" type="text" required value={form.tripNumber} onChange={(e) => setForm({ ...form, tripNumber: e.target.value })} className="input-light" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Vehicle *</label>
+                  <label htmlFor="vehicle-trips-tab-vehicle" className="block text-[11px] font-bold text-slate-600 mb-1">Vehicle *</label>
                   <select
+                    id="vehicle-trips-tab-vehicle"
+                    name="vehicle"
                     required
                     value={form.vehicleId}
                     onChange={(e) => {
@@ -466,61 +471,61 @@ export default function VehicleTripsTab({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Origin *</label>
-                  <input type="text" required value={form.origin} onChange={(e) => setForm({ ...form, origin: e.target.value })} className="input-light" />
+                  <label htmlFor="vehicle-trips-tab-origin" className="block text-[11px] font-bold text-slate-600 mb-1">Origin *</label>
+                  <input id="vehicle-trips-tab-origin" name="origin" type="text" required value={form.origin} onChange={(e) => setForm({ ...form, origin: e.target.value })} className="input-light" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Destination *</label>
-                  <input type="text" required value={form.destination} onChange={(e) => setForm({ ...form, destination: e.target.value })} placeholder="Client depot / city" className="input-light" />
+                  <label htmlFor="vehicle-trips-tab-destination" className="block text-[11px] font-bold text-slate-600 mb-1">Destination *</label>
+                  <input id="vehicle-trips-tab-destination" name="destination" type="text" required value={form.destination} onChange={(e) => setForm({ ...form, destination: e.target.value })} placeholder="Client depot / city" className="input-light" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Driver Name *</label>
-                  <input type="text" required value={form.driverName} onChange={(e) => setForm({ ...form, driverName: e.target.value })} className="input-light" />
+                  <label htmlFor="vehicle-trips-tab-driver-name" className="block text-[11px] font-bold text-slate-600 mb-1">Driver Name *</label>
+                  <input id="vehicle-trips-tab-driver-name" name="driver-name" type="text" required value={form.driverName} onChange={(e) => setForm({ ...form, driverName: e.target.value })} className="input-light" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Status *</label>
-                  <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as VehicleTripStatus })} className="input-light">
+                  <label htmlFor="vehicle-trips-tab-status" className="block text-[11px] font-bold text-slate-600 mb-1">Status *</label>
+                  <select id="vehicle-trips-tab-status" name="status" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as VehicleTripStatus })} className="input-light">
                     {TRIP_STATUSES.map((st) => (
                       <option key={st} value={st}>{st}</option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Departure Date *</label>
-                  <input type="date" required value={form.departureDate} onChange={(e) => setForm({ ...form, departureDate: e.target.value })} className="input-light" />
+                  <label htmlFor="vehicle-trips-tab-departure-date" className="block text-[11px] font-bold text-slate-600 mb-1">Departure Date *</label>
+                  <input id="vehicle-trips-tab-departure-date" name="departure-date" type="date" required value={form.departureDate} onChange={(e) => setForm({ ...form, departureDate: e.target.value })} className="input-light" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Return Date</label>
-                  <input type="date" value={form.returnDate} onChange={(e) => setForm({ ...form, returnDate: e.target.value })} className="input-light" />
+                  <label htmlFor="vehicle-trips-tab-return-date" className="block text-[11px] font-bold text-slate-600 mb-1">Return Date</label>
+                  <input id="vehicle-trips-tab-return-date" name="return-date" type="date" value={form.returnDate} onChange={(e) => setForm({ ...form, returnDate: e.target.value })} className="input-light" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Start Odometer (km)</label>
-                  <input type="number" min={0} value={form.startOdometerKm} onChange={(e) => setForm({ ...form, startOdometerKm: Number(e.target.value) })} className="input-light" />
+                  <label htmlFor="vehicle-trips-tab-start-odometer-km" className="block text-[11px] font-bold text-slate-600 mb-1">Start Odometer (km)</label>
+                  <input id="vehicle-trips-tab-start-odometer-km" name="start-odometer-km" type="number" min={0} value={form.startOdometerKm} onChange={(e) => setForm({ ...form, startOdometerKm: Number(e.target.value) })} className="input-light" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">End Odometer (km)</label>
-                  <input type="number" min={0} value={form.endOdometerKm} onChange={(e) => setForm({ ...form, endOdometerKm: e.target.value })} placeholder="Optional until return" className="input-light" />
+                  <label htmlFor="vehicle-trips-tab-end-odometer-km" className="block text-[11px] font-bold text-slate-600 mb-1">End Odometer (km)</label>
+                  <input id="vehicle-trips-tab-end-odometer-km" name="end-odometer-km" type="number" min={0} value={form.endOdometerKm} onChange={(e) => setForm({ ...form, endOdometerKm: e.target.value })} placeholder="Optional until return" className="input-light" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Estimated / Actual Distance (km)</label>
-                  <input type="number" min={0} value={computedDistance} onChange={(e) => setForm({ ...form, distanceKm: Number(e.target.value) })} className="input-light" />
+                  <label htmlFor="vehicle-trips-tab-estimated-actual-distance" className="block text-[11px] font-bold text-slate-600 mb-1">Estimated / Actual Distance (km)</label>
+                  <input id="vehicle-trips-tab-estimated-actual-distance" name="estimated-actual-distance" type="number" min={0} value={computedDistance} onChange={(e) => setForm({ ...form, distanceKm: Number(e.target.value) })} className="input-light" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Linked Invoice / LR #</label>
-                  <input type="text" value={form.invoiceRef} onChange={(e) => setForm({ ...form, invoiceRef: e.target.value })} placeholder="INV-2026-0011" className="input-light" />
+                  <label htmlFor="vehicle-trips-tab-linked-invoice-lr" className="block text-[11px] font-bold text-slate-600 mb-1">Linked Invoice / LR #</label>
+                  <input id="vehicle-trips-tab-linked-invoice-lr" name="linked-invoice-lr" type="text" value={form.invoiceRef} onChange={(e) => setForm({ ...form, invoiceRef: e.target.value })} placeholder="INV-2026-0011" className="input-light" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Freight Value (₹)</label>
-                  <input type="number" min={0} value={form.freightRevenue} onChange={(e) => setForm({ ...form, freightRevenue: Number(e.target.value) })} className="input-light" />
+                  <label htmlFor="vehicle-trips-tab-freight-value" className="block text-[11px] font-bold text-slate-600 mb-1">Freight Value (₹)</label>
+                  <input id="vehicle-trips-tab-freight-value" name="freight-value" type="number" min={0} value={form.freightRevenue} onChange={(e) => setForm({ ...form, freightRevenue: Number(e.target.value) })} className="input-light" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Toll, Parking &amp; Driver Bata (₹)</label>
-                  <input type="number" min={0} value={form.tripExpense} onChange={(e) => setForm({ ...form, tripExpense: Number(e.target.value) })} className="input-light" />
+                  <label htmlFor="vehicle-trips-tab-toll-parking-and-driver" className="block text-[11px] font-bold text-slate-600 mb-1">Toll, Parking &amp; Driver Bata (₹)</label>
+                  <input id="vehicle-trips-tab-toll-parking-and-driver" name="toll-parking-and-driver" type="number" min={0} value={form.tripExpense} onChange={(e) => setForm({ ...form, tripExpense: Number(e.target.value) })} className="input-light" />
                 </div>
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Cargo / Load Description</label>
-                <input type="text" value={form.cargoDescription} onChange={(e) => setForm({ ...form, cargoDescription: e.target.value })} placeholder="Goods carried..." className="input-light" />
+                <label htmlFor="vehicle-trips-tab-cargo-load-description" className="block text-[11px] font-bold text-slate-600 mb-1">Cargo / Load Description</label>
+                <input id="vehicle-trips-tab-cargo-load-description" name="cargo-load-description" type="text" value={form.cargoDescription} onChange={(e) => setForm({ ...form, cargoDescription: e.target.value })} placeholder="Goods carried..." className="input-light" />
               </div>
 
               <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">

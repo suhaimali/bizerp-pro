@@ -23,13 +23,8 @@ import {
 import { exportEmployeeAttendanceCardPdf } from '../../utils/exportPdf';
 import { formatINR } from '../../utils/format';
 import {
-  CheckCircle2,
-  Clock,
   Download,
   FileDown,
-  MapPin,
-  Plus,
-  Trash2,
   Upload,
   X
 } from 'lucide-react';
@@ -134,7 +129,7 @@ export function AttendanceEditModal({
               {employee.name} ({employee.employeeCode || 'STAFF'}) • {date}
             </p>
           </div>
-          <button type="button" onClick={onClose} className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-200/70">
+          <button type="button" onClick={onClose} aria-label="Close modal" className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-200/70">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -142,7 +137,7 @@ export function AttendanceEditModal({
         <form onSubmit={handleSubmit} className="p-5 space-y-3.5 max-h-[82vh] overflow-y-auto">
           {/* Quick Status Pills */}
           <div>
-            <label className="block text-[11px] font-bold text-slate-600 mb-1.5">Attendance Status *</label>
+            <span className="block text-[11px] font-bold text-slate-600 mb-1.5">Attendance Status *</span>
             <div className="flex flex-wrap gap-1.5">
               {ATTENDANCE_STATUSES.map((st) => {
                 const active = status === st;
@@ -170,8 +165,8 @@ export function AttendanceEditModal({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">Work Shift</label>
-              <select value={shiftId} onChange={(e) => setShiftId(e.target.value)} className="input-light">
+              <label htmlFor="attendance-modals-work-shift" className="block text-[11px] font-bold text-slate-600 mb-1">Work Shift</label>
+              <select id="attendance-modals-work-shift" name="work-shift" value={shiftId} onChange={(e) => setShiftId(e.target.value)} className="input-light">
                 {shifts.map((sh) => (
                   <option key={sh._id} value={sh._id}>
                     {sh.name} ({sh.startTime}–{sh.endTime})
@@ -180,8 +175,8 @@ export function AttendanceEditModal({
               </select>
             </div>
             <div>
-              <label className="block text-[11px] font-bold text-slate-600 mb-1">Work Mode</label>
-              <select value={workMode} onChange={(e) => setWorkMode(e.target.value as AttendanceWorkMode)} className="input-light">
+              <label htmlFor="attendance-modals-work-mode" className="block text-[11px] font-bold text-slate-600 mb-1">Work Mode</label>
+              <select id="attendance-modals-work-mode" name="work-mode" value={workMode} onChange={(e) => setWorkMode(e.target.value as AttendanceWorkMode)} className="input-light">
                 <option value="On-Site">On-Site (Office/Warehouse)</option>
                 <option value="Remote">Remote (WFH)</option>
                 <option value="Field">Field / Client Site</option>
@@ -193,16 +188,18 @@ export function AttendanceEditModal({
             <>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Check-In</label>
-                  <input type="time" value={checkIn} onChange={(e) => setCheckIn(e.target.value)} className="input-light" />
+                  <label htmlFor="attendance-modals-check-in" className="block text-[11px] font-bold text-slate-600 mb-1">Check-In</label>
+                  <input id="attendance-modals-check-in" name="check-in" type="time" value={checkIn} onChange={(e) => setCheckIn(e.target.value)} className="input-light" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Check-Out</label>
-                  <input type="time" value={checkOut} onChange={(e) => setCheckOut(e.target.value)} className="input-light" />
+                  <label htmlFor="attendance-modals-check-out" className="block text-[11px] font-bold text-slate-600 mb-1">Check-Out</label>
+                  <input id="attendance-modals-check-out" name="check-out" type="time" value={checkOut} onChange={(e) => setCheckOut(e.target.value)} className="input-light" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Break (mins)</label>
+                  <label htmlFor="attendance-modals-break-mins" className="block text-[11px] font-bold text-slate-600 mb-1">Break (mins)</label>
                   <input
+                    id="attendance-modals-break-mins"
+                    name="break-mins"
                     type="number"
                     min={0}
                     max={300}
@@ -236,6 +233,8 @@ export function AttendanceEditModal({
               {liveMetrics.overtimeHours > 0 && (
                 <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-violet-50 border border-violet-200 cursor-pointer">
                   <input
+                    id="attendance-modals-overtime-approved"
+                    name="overtime-approved"
                     type="checkbox"
                     checked={overtimeApproved}
                     onChange={(e) => setOvertimeApproved(e.target.checked)}
@@ -250,8 +249,10 @@ export function AttendanceEditModal({
           )}
 
           <div>
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">Location / Site</label>
+            <label htmlFor="attendance-modals-location-site" className="block text-[11px] font-bold text-slate-600 mb-1">Location / Site</label>
             <input
+              id="attendance-modals-location-site"
+              name="location-site"
               type="text"
               value={location}
               onChange={(e) => setLocation(e.target.value)}
@@ -261,8 +262,10 @@ export function AttendanceEditModal({
           </div>
 
           <div>
-            <label className="block text-[11px] font-bold text-slate-600 mb-1">Remarks / Notes</label>
+            <label htmlFor="attendance-modals-remarks-notes" className="block text-[11px] font-bold text-slate-600 mb-1">Remarks / Notes</label>
             <textarea
+              id="attendance-modals-remarks-notes"
+              name="remarks-notes"
               rows={2}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
@@ -370,8 +373,10 @@ export function BulkImportModal({ employees, defaultDate, onClose, onImport }: B
     const a = document.createElement('a');
     a.href = url;
     a.download = `attendance-import-template-${defaultDate}.csv`;
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleRunImport = async () => {
@@ -395,7 +400,7 @@ export function BulkImportModal({ employees, defaultDate, onClose, onImport }: B
               Import punch logs exported from biometric machines or spreadsheets
             </p>
           </div>
-          <button type="button" onClick={onClose} className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">
+          <button type="button" onClick={onClose} aria-label="Close import modal" className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -403,7 +408,7 @@ export function BulkImportModal({ employees, defaultDate, onClose, onImport }: B
         <div className="p-5 space-y-3.5 max-h-[80vh] overflow-y-auto">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <input ref={fileRef} type="file" accept=".csv,.txt" onChange={handleFileUpload} className="hidden" />
+              <input id="attendance-modals-file-9" name="file-9" ref={fileRef} type="file" accept=".csv,.txt" onChange={handleFileUpload} className="hidden" />
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}
@@ -425,6 +430,8 @@ export function BulkImportModal({ employees, defaultDate, onClose, onImport }: B
           </div>
 
           <textarea
+            id="attendance-modals-csv-text"
+            name="csv-text"
             rows={5}
             value={csvText}
             onChange={(e) => setCsvText(e.target.value)}
@@ -576,7 +583,7 @@ export function EmployeeAttendanceProfileModal({
             >
               <FileDown className="w-3.5 h-3.5" /> Attendance Card PDF
             </button>
-            <button type="button" onClick={onClose} className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-200/70">
+            <button type="button" onClick={onClose} aria-label="Close attendance card" className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-200/70">
               <X className="w-4 h-4" />
             </button>
           </div>

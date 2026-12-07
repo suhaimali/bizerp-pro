@@ -20,5 +20,5 @@ export function exportToCsv(filename: string, headers: string[], rows: Array<Arr
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

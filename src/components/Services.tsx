@@ -123,17 +123,17 @@ export default function Services() {
           <div className="flex flex-wrap items-center gap-2 flex-1">
             <div className="relative w-full sm:w-64">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search service, code, description..." className="input-light pl-9" />
+              <input id="services-search" name="search" type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search service, code, description..." className="input-light pl-9" />
             </div>
-            <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="select-compact">
+            <select id="services-category-filter" name="category-filter" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="select-compact">
               <option value="ALL">All Categories</option>
               {categories.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
-            <select value={gstFilter} onChange={(e) => setGstFilter(e.target.value)} className="select-compact">
+            <select id="services-gst-filter" name="gst-filter" value={gstFilter} onChange={(e) => setGstFilter(e.target.value)} className="select-compact">
               <option value="ALL">All GST</option>
               {gstRates.map((g) => <option key={g} value={String(g)}>GST {g}%</option>)}
             </select>
-            <select value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="select-compact">
+            <select id="services-sort-by" name="sort-by" value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="select-compact">
               <option value="name_asc">Sort: Name A–Z</option>
               <option value="price_desc">Price: High–Low</option>
               <option value="price_asc">Price: Low–High</option>
@@ -206,15 +206,15 @@ export default function Services() {
             </div>
             <form onSubmit={handleSubmit} className="p-5 space-y-3.5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Service Name *</label><input type="text" required value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} placeholder="e.g. Annual IT Maintenance (AMC)" className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Code *</label><input type="text" required value={formData.code} onChange={(e) => setFormData({ ...formData, code: e.target.value.toUpperCase() })} placeholder="e.g. SRV-007" className="input-light font-mono uppercase" /></div>
+                <div><label htmlFor="services-service-name" className="block text-xs font-bold text-slate-600 mb-1">Service Name *</label><input id="services-service-name" name="service-name" type="text" required value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} placeholder="e.g. Annual IT Maintenance (AMC)" className="input-light" /></div>
+                <div><label htmlFor="services-code" className="block text-xs font-bold text-slate-600 mb-1">Code *</label><input id="services-code" name="code" type="text" required value={formData.code} onChange={(e) => setFormData({ ...formData, code: e.target.value.toUpperCase() })} placeholder="e.g. SRV-007" className="input-light font-mono uppercase" /></div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Category</label><input type="text" value={formData.category} onChange={(e) => setFormData({ ...formData, category: e.target.value })} placeholder="e.g. IT Services" className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Price (₹) *</label><input type="number" min={0} required value={formData.price} onChange={(e) => setFormData({ ...formData, price: Number(e.target.value) })} placeholder="e.g. 5000" className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">GST % <span className="text-slate-400 font-medium">(Optional)</span></label><select value={formData.gstRate} onChange={(e) => setFormData({ ...formData, gstRate: Number(e.target.value) })} className="input-light"><option value={0}>0% (No GST / Exempt)</option><option value={5}>5%</option><option value={12}>12%</option><option value={18}>18%</option><option value={28}>28%</option></select></div>
+                <div><label htmlFor="services-category" className="block text-xs font-bold text-slate-600 mb-1">Category</label><input id="services-category" name="category" type="text" value={formData.category} onChange={(e) => setFormData({ ...formData, category: e.target.value })} placeholder="e.g. IT Services" className="input-light" /></div>
+                <div><label htmlFor="services-price" className="block text-xs font-bold text-slate-600 mb-1">Price (₹) *</label><input id="services-price" name="price" type="number" min={0} required value={formData.price} onChange={(e) => setFormData({ ...formData, price: Number(e.target.value) })} placeholder="e.g. 5000" className="input-light" /></div>
+                <div><label htmlFor="services-gst-optional" className="block text-xs font-bold text-slate-600 mb-1">GST % <span className="text-slate-400 font-medium">(Optional)</span></label><select id="services-gst-optional" name="gst-optional" value={formData.gstRate} onChange={(e) => setFormData({ ...formData, gstRate: Number(e.target.value) })} className="input-light"><option value={0}>0% (No GST / Exempt)</option><option value={5}>5%</option><option value={12}>12%</option><option value={18}>18%</option><option value={28}>28%</option></select></div>
               </div>
-              <div><label className="block text-xs font-bold text-slate-600 mb-1">Description</label><textarea rows={2} value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} placeholder="Scope of service, SLA, deliverables..." className="input-light" /></div>
+              <div><label htmlFor="services-description" className="block text-xs font-bold text-slate-600 mb-1">Description</label><textarea id="services-description" name="description" rows={2} value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} placeholder="Scope of service, SLA, deliverables..." className="input-light" /></div>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg text-xs font-bold">Cancel</button>
                 <button type="submit" className="px-5 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-bold">{editingId ? 'Update' : 'Save Service'}</button>

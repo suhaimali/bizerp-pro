@@ -308,12 +308,12 @@ function AppShell() {
           <div className="flex-1">
             {renderModule()}
           </div>
-          <footer className="mt-auto px-4 sm:px-5 py-3 border-t border-slate-200/80 bg-white/70 text-center sm:flex sm:items-center sm:justify-between text-[11px] text-slate-500 no-print">
+          <footer className="mt-auto px-3.5 sm:px-5 py-2.5 border-t border-slate-200/80 bg-white/80 flex flex-col sm:flex-row items-center justify-between gap-1 sm:gap-4 text-center sm:text-left text-[11px] text-slate-500 shrink-0 no-print">
             <span>&copy; {new Date().getFullYear()} BizERP Pro. All rights reserved.</span>
-            <span className="block sm:inline mt-1 sm:mt-0">
+            <span>
               Designed by{' '}
               <a
-                href="https://suhaimsoft.com"
+                href="https://suhaimsoft.com/"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="font-bold text-indigo-600 hover:text-indigo-700 hover:underline transition"

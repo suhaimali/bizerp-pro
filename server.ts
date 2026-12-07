@@ -18,7 +18,7 @@ import {
   resolveEffectivePermissions
 } from './src/utils/rbac.ts';
 
-dotenv.config();
+dotenv.config({ quiet: true });
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -5609,7 +5609,11 @@ async function startServer() {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       appType: 'spa',
-      server: { middlewareMode: true, hmr: false, watch: null }
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        watch: process.env.DISABLE_HMR === 'true' ? null : {}
+      }
     });
     viteDevServer = vite;
     app.use(vite.middlewares);

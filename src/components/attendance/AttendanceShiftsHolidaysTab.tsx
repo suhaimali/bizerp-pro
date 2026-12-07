@@ -250,6 +250,7 @@ export default function AttendanceShiftsHolidaysTab({
                   </td>
                   <td className="py-2.5 px-3">
                     <select
+                      name="emp-shift-id"
                       disabled={!canManage}
                       value={emp.shiftId || shifts[0]?._id || ''}
                       onChange={(e) => onAssignEmployeeShift(emp, e.target.value, emp.workMode)}
@@ -264,6 +265,7 @@ export default function AttendanceShiftsHolidaysTab({
                   </td>
                   <td className="py-2.5 px-4">
                     <select
+                      name="emp-work-mode"
                       disabled={!canManage}
                       value={emp.workMode || 'On-Site'}
                       onChange={(e) =>
@@ -388,50 +390,50 @@ export default function AttendanceShiftsHolidaysTab({
             <form onSubmit={handleShiftSubmit} className="p-5 space-y-3.5 max-h-[82vh] overflow-y-auto">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-2">
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Shift Name *</label>
-                  <input type="text" required value={shiftForm.name || ''} onChange={(e) => setShiftForm({ ...shiftForm, name: e.target.value })} placeholder="e.g. Night Security Shift" className="input-light" />
+                  <label htmlFor="attendance-shifts-holidays-tab-shift-name" className="block text-[11px] font-bold text-slate-600 mb-1">Shift Name *</label>
+                  <input id="attendance-shifts-holidays-tab-shift-name" name="shift-name" type="text" required value={shiftForm.name || ''} onChange={(e) => setShiftForm({ ...shiftForm, name: e.target.value })} placeholder="e.g. Night Security Shift" className="input-light" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Code *</label>
-                  <input type="text" required maxLength={6} value={shiftForm.code || ''} onChange={(e) => setShiftForm({ ...shiftForm, code: e.target.value.toUpperCase() })} placeholder="NGT" className="input-light uppercase font-mono" />
+                  <label htmlFor="attendance-shifts-holidays-tab-code" className="block text-[11px] font-bold text-slate-600 mb-1">Code *</label>
+                  <input id="attendance-shifts-holidays-tab-code" name="code" type="text" required maxLength={6} value={shiftForm.code || ''} onChange={(e) => setShiftForm({ ...shiftForm, code: e.target.value.toUpperCase() })} placeholder="NGT" className="input-light uppercase font-mono" />
                 </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Start Time *</label>
-                  <input type="time" required value={shiftForm.startTime || '09:30'} onChange={(e) => setShiftForm({ ...shiftForm, startTime: e.target.value })} className="input-light" />
+                  <label htmlFor="attendance-shifts-holidays-tab-start-time" className="block text-[11px] font-bold text-slate-600 mb-1">Start Time *</label>
+                  <input id="attendance-shifts-holidays-tab-start-time" name="start-time" type="time" required value={shiftForm.startTime || '09:30'} onChange={(e) => setShiftForm({ ...shiftForm, startTime: e.target.value })} className="input-light" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">End Time *</label>
-                  <input type="time" required value={shiftForm.endTime || '18:30'} onChange={(e) => setShiftForm({ ...shiftForm, endTime: e.target.value })} className="input-light" />
+                  <label htmlFor="attendance-shifts-holidays-tab-end-time" className="block text-[11px] font-bold text-slate-600 mb-1">End Time *</label>
+                  <input id="attendance-shifts-holidays-tab-end-time" name="end-time" type="time" required value={shiftForm.endTime || '18:30'} onChange={(e) => setShiftForm({ ...shiftForm, endTime: e.target.value })} className="input-light" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Grace (mins)</label>
-                  <input type="number" min={0} max={120} value={shiftForm.graceMinutes ?? 15} onChange={(e) => setShiftForm({ ...shiftForm, graceMinutes: Number(e.target.value) })} placeholder="15" className="input-light" />
+                  <label htmlFor="attendance-shifts-holidays-tab-grace-mins" className="block text-[11px] font-bold text-slate-600 mb-1">Grace (mins)</label>
+                  <input id="attendance-shifts-holidays-tab-grace-mins" name="grace-mins" type="number" min={0} max={120} value={shiftForm.graceMinutes ?? 15} onChange={(e) => setShiftForm({ ...shiftForm, graceMinutes: Number(e.target.value) })} placeholder="15" className="input-light" />
                 </div>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Full Hrs</label>
-                  <input type="number" step="0.5" min={1} value={shiftForm.fullDayHours ?? 8} onChange={(e) => setShiftForm({ ...shiftForm, fullDayHours: Number(e.target.value) })} placeholder="8" className="input-light" />
+                  <label htmlFor="attendance-shifts-holidays-tab-full-hrs" className="block text-[11px] font-bold text-slate-600 mb-1">Full Hrs</label>
+                  <input id="attendance-shifts-holidays-tab-full-hrs" name="full-hrs" type="number" step="0.5" min={1} value={shiftForm.fullDayHours ?? 8} onChange={(e) => setShiftForm({ ...shiftForm, fullDayHours: Number(e.target.value) })} placeholder="8" className="input-light" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Half Hrs</label>
-                  <input type="number" step="0.5" min={1} value={shiftForm.halfDayHours ?? 4.5} onChange={(e) => setShiftForm({ ...shiftForm, halfDayHours: Number(e.target.value) })} placeholder="4.5" className="input-light" />
+                  <label htmlFor="attendance-shifts-holidays-tab-half-hrs" className="block text-[11px] font-bold text-slate-600 mb-1">Half Hrs</label>
+                  <input id="attendance-shifts-holidays-tab-half-hrs" name="half-hrs" type="number" step="0.5" min={1} value={shiftForm.halfDayHours ?? 4.5} onChange={(e) => setShiftForm({ ...shiftForm, halfDayHours: Number(e.target.value) })} placeholder="4.5" className="input-light" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Break (m)</label>
-                  <input type="number" min={0} value={shiftForm.breakMinutes ?? 60} onChange={(e) => setShiftForm({ ...shiftForm, breakMinutes: Number(e.target.value) })} placeholder="60" className="input-light" />
+                  <label htmlFor="attendance-shifts-holidays-tab-break-m" className="block text-[11px] font-bold text-slate-600 mb-1">Break (m)</label>
+                  <input id="attendance-shifts-holidays-tab-break-m" name="break-m" type="number" min={0} value={shiftForm.breakMinutes ?? 60} onChange={(e) => setShiftForm({ ...shiftForm, breakMinutes: Number(e.target.value) })} placeholder="60" className="input-light" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">OT After</label>
-                  <input type="number" step="0.5" min={1} value={shiftForm.overtimeAfterHours ?? 8.5} onChange={(e) => setShiftForm({ ...shiftForm, overtimeAfterHours: Number(e.target.value) })} placeholder="8.5" className="input-light" />
+                  <label htmlFor="attendance-shifts-holidays-tab-ot-after" className="block text-[11px] font-bold text-slate-600 mb-1">OT After</label>
+                  <input id="attendance-shifts-holidays-tab-ot-after" name="ot-after" type="number" step="0.5" min={1} value={shiftForm.overtimeAfterHours ?? 8.5} onChange={(e) => setShiftForm({ ...shiftForm, overtimeAfterHours: Number(e.target.value) })} placeholder="8.5" className="input-light" />
                 </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">OT Pay Multiplier</label>
-                  <select value={shiftForm.overtimeMultiplier ?? 1.5} onChange={(e) => setShiftForm({ ...shiftForm, overtimeMultiplier: Number(e.target.value) })} className="input-light">
+                  <label htmlFor="attendance-shifts-holidays-tab-ot-pay-multiplier" className="block text-[11px] font-bold text-slate-600 mb-1">OT Pay Multiplier</label>
+                  <select id="attendance-shifts-holidays-tab-ot-pay-multiplier" name="ot-pay-multiplier" value={shiftForm.overtimeMultiplier ?? 1.5} onChange={(e) => setShiftForm({ ...shiftForm, overtimeMultiplier: Number(e.target.value) })} className="input-light">
                     <option value={1}>1.0x (Standard)</option>
                     <option value={1.25}>1.25x</option>
                     <option value={1.5}>1.5x (Standard OT)</option>
@@ -440,7 +442,7 @@ export default function AttendanceShiftsHolidaysTab({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Badge Color</label>
+                  <span className="block text-[11px] font-bold text-slate-600 mb-1">Badge Color</span>
                   <div className="flex items-center gap-1.5 pt-1">
                     {SHIFT_COLOR_KEYS.map((c) => (
                       <button
@@ -459,7 +461,7 @@ export default function AttendanceShiftsHolidaysTab({
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1.5">Weekly Off Days</label>
+                <span className="block text-[11px] font-bold text-slate-600 mb-1.5">Weekly Off Days</span>
                 <div className="flex flex-wrap gap-1.5">
                   {WEEKDAY_LABELS.map((lbl, idx) => {
                     const selected = (shiftForm.weeklyOffDays || []).includes(idx);
@@ -481,6 +483,8 @@ export default function AttendanceShiftsHolidaysTab({
 
               <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
                 <input
+                  id="attendance-shifts-holidays-tab-is-default"
+                  name="is-default"
                   type="checkbox"
                   checked={Boolean(shiftForm.isDefault)}
                   onChange={(e) => setShiftForm({ ...shiftForm, isDefault: e.target.checked })}
@@ -516,27 +520,27 @@ export default function AttendanceShiftsHolidaysTab({
             </div>
             <form onSubmit={handleHolidaySubmit} className="p-5 space-y-3.5">
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Holiday Name *</label>
-                <input type="text" required value={holidayForm.name || ''} onChange={(e) => setHolidayForm({ ...holidayForm, name: e.target.value })} placeholder="e.g. Diwali, Independence Day" className="input-light" />
+                <label htmlFor="attendance-shifts-holidays-tab-holiday-name" className="block text-[11px] font-bold text-slate-600 mb-1">Holiday Name *</label>
+                <input id="attendance-shifts-holidays-tab-holiday-name" name="holiday-name" type="text" required value={holidayForm.name || ''} onChange={(e) => setHolidayForm({ ...holidayForm, name: e.target.value })} placeholder="e.g. Diwali, Independence Day" className="input-light" />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Date *</label>
-                  <input type="date" required value={holidayForm.date || ''} onChange={(e) => setHolidayForm({ ...holidayForm, date: e.target.value })} className="input-light" />
+                  <label htmlFor="attendance-shifts-holidays-tab-date" className="block text-[11px] font-bold text-slate-600 mb-1">Date *</label>
+                  <input id="attendance-shifts-holidays-tab-date" name="date" type="date" required value={holidayForm.date || ''} onChange={(e) => setHolidayForm({ ...holidayForm, date: e.target.value })} className="input-light" />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Category</label>
-                  <select value={holidayForm.type || 'National'} onChange={(e) => setHolidayForm({ ...holidayForm, type: e.target.value as HolidayType })} className="input-light">
+                  <label htmlFor="attendance-shifts-holidays-tab-category" className="block text-[11px] font-bold text-slate-600 mb-1">Category</label>
+                  <select id="attendance-shifts-holidays-tab-category" name="category" value={holidayForm.type || 'National'} onChange={(e) => setHolidayForm({ ...holidayForm, type: e.target.value as HolidayType })} className="input-light">
                     {HOLIDAY_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
                   </select>
                 </div>
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">Description</label>
-                <input type="text" value={holidayForm.description || ''} onChange={(e) => setHolidayForm({ ...holidayForm, description: e.target.value })} placeholder="e.g. National public holiday — office closed" className="input-light" />
+                <label htmlFor="attendance-shifts-holidays-tab-description" className="block text-[11px] font-bold text-slate-600 mb-1">Description</label>
+                <input id="attendance-shifts-holidays-tab-description" name="description" type="text" value={holidayForm.description || ''} onChange={(e) => setHolidayForm({ ...holidayForm, description: e.target.value })} placeholder="e.g. National public holiday — office closed" className="input-light" />
               </div>
               <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
-                <input type="checkbox" checked={holidayForm.isPaid !== false} onChange={(e) => setHolidayForm({ ...holidayForm, isPaid: e.target.checked })} className="rounded border-slate-300 text-teal-600" />
+                <input id="attendance-shifts-holidays-tab-is-paid-false" name="is-paid-false" type="checkbox" checked={holidayForm.isPaid !== false} onChange={(e) => setHolidayForm({ ...holidayForm, isPaid: e.target.checked })} className="rounded border-slate-300 text-teal-600" />
                 Paid Company Holiday
               </label>
               <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">

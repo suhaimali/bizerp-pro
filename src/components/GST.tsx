@@ -208,17 +208,17 @@ export default function GST() {
             </div>
             <div className="relative w-full sm:w-56">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search period, party, ARN..." className="input-light pl-9" />
+              <input id="gst-search" name="search" type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search period, party, ARN..." className="input-light pl-9" />
             </div>
             {tab === 'filings' && (
               <>
-                <select value={returnTypeFilter} onChange={(e) => setReturnTypeFilter(e.target.value)} className="select-compact">
+                <select id="gst-return-type-filter" name="return-type-filter" value={returnTypeFilter} onChange={(e) => setReturnTypeFilter(e.target.value)} className="select-compact">
                   <option value="ALL">All Returns</option>
                   <option value="GSTR-1">GSTR-1</option>
                   <option value="GSTR-3B">GSTR-3B</option>
                   <option value="GSTR-9">GSTR-9</option>
                 </select>
-                <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="select-compact">
+                <select id="gst-status-filter" name="status-filter" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="select-compact">
                   <option value="ALL">All Status</option>
                   <option value="Pending">Pending</option>
                   <option value="Filed">Filed</option>
@@ -344,19 +344,19 @@ export default function GST() {
             </div>
             <form onSubmit={handleSave} className="p-5 space-y-3.5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Return Type</label><select value={form.returnType} onChange={(e) => setForm({ ...form, returnType: e.target.value as any })} className="input-light"><option value="GSTR-1">GSTR-1</option><option value="GSTR-3B">GSTR-3B</option><option value="GSTR-9">GSTR-9</option></select></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Period *</label><input type="text" required value={form.period} onChange={(e) => setForm({ ...form, period: e.target.value })} placeholder="e.g. Dec 2026" className="input-light" /></div>
+                <div><label htmlFor="gst-return-type" className="block text-xs font-bold text-slate-600 mb-1">Return Type</label><select id="gst-return-type" name="return-type" value={form.returnType} onChange={(e) => setForm({ ...form, returnType: e.target.value as any })} className="input-light"><option value="GSTR-1">GSTR-1</option><option value="GSTR-3B">GSTR-3B</option><option value="GSTR-9">GSTR-9</option></select></div>
+                <div><label htmlFor="gst-period" className="block text-xs font-bold text-slate-600 mb-1">Period *</label><input id="gst-period" name="period" type="text" required value={form.period} onChange={(e) => setForm({ ...form, period: e.target.value })} placeholder="e.g. Dec 2026" className="input-light" /></div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Taxable (₹)</label><input type="number" step="0.01" value={form.taxableValue} onChange={(e) => setForm({ ...form, taxableValue: Number(e.target.value) })} placeholder="0.00" className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Output (₹)</label><input type="number" step="0.01" value={form.outputTax} onChange={(e) => setForm({ ...form, outputTax: Number(e.target.value) })} placeholder="0.00" className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">ITC (₹)</label><input type="number" step="0.01" value={form.inputTaxCredit} onChange={(e) => setForm({ ...form, inputTaxCredit: Number(e.target.value) })} placeholder="0.00" className="input-light" /></div>
+                <div><label htmlFor="gst-taxable" className="block text-xs font-bold text-slate-600 mb-1">Taxable (₹)</label><input id="gst-taxable" name="taxable" type="number" step="0.01" value={form.taxableValue} onChange={(e) => setForm({ ...form, taxableValue: Number(e.target.value) })} placeholder="0.00" className="input-light" /></div>
+                <div><label htmlFor="gst-output" className="block text-xs font-bold text-slate-600 mb-1">Output (₹)</label><input id="gst-output" name="output" type="number" step="0.01" value={form.outputTax} onChange={(e) => setForm({ ...form, outputTax: Number(e.target.value) })} placeholder="0.00" className="input-light" /></div>
+                <div><label htmlFor="gst-itc" className="block text-xs font-bold text-slate-600 mb-1">ITC (₹)</label><input id="gst-itc" name="itc" type="number" step="0.01" value={form.inputTaxCredit} onChange={(e) => setForm({ ...form, inputTaxCredit: Number(e.target.value) })} placeholder="0.00" className="input-light" /></div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Status</label><select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as any })} className="input-light"><option value="Pending">Pending</option><option value="Filed">Filed</option><option value="Paid">Paid</option></select></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">ARN Number</label><input type="text" value={form.arnNumber} onChange={(e) => setForm({ ...form, arnNumber: e.target.value.toUpperCase() })} placeholder="e.g. AA2712260991234" className="input-light font-mono uppercase" /></div>
+                <div><label htmlFor="gst-status" className="block text-xs font-bold text-slate-600 mb-1">Status</label><select id="gst-status" name="status" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as any })} className="input-light"><option value="Pending">Pending</option><option value="Filed">Filed</option><option value="Paid">Paid</option></select></div>
+                <div><label htmlFor="gst-arn-number" className="block text-xs font-bold text-slate-600 mb-1">ARN Number</label><input id="gst-arn-number" name="arn-number" type="text" value={form.arnNumber} onChange={(e) => setForm({ ...form, arnNumber: e.target.value.toUpperCase() })} placeholder="e.g. AA2712260991234" className="input-light font-mono uppercase" /></div>
               </div>
-              <div><label className="block text-xs font-bold text-slate-600 mb-1">Notes</label><textarea rows={2} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="e.g. Filed on GST portal via HDFC NetBanking" className="input-light" /></div>
+              <div><label htmlFor="gst-notes" className="block text-xs font-bold text-slate-600 mb-1">Notes</label><textarea id="gst-notes" name="notes" rows={2} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="e.g. Filed on GST portal via HDFC NetBanking" className="input-light" /></div>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg text-xs font-bold">Cancel</button>
                 <button type="submit" className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold">{editing ? 'Update' : 'Save Return'}</button>

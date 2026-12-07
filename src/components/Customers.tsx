@@ -133,7 +133,7 @@ export default function Customers() {
           <div className="flex flex-wrap items-center gap-2 flex-1">
             <div className="relative w-full sm:w-64">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, phone, city, GSTIN..." className="input-light pl-9" />
+              <input id="customers-search" name="search" type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, phone, city, GSTIN..." className="input-light pl-9" />
             </div>
             <div className="flex flex-wrap gap-1">
               {(['ALL', 'Retail', 'Wholesale', 'Distributor'] as const).map((t) => (
@@ -142,16 +142,16 @@ export default function Customers() {
                 </button>
               ))}
             </div>
-            <select value={balanceFilter} onChange={(e) => setBalanceFilter(e.target.value as any)} className="select-compact">
+            <select id="customers-balance-filter" name="balance-filter" value={balanceFilter} onChange={(e) => setBalanceFilter(e.target.value as any)} className="select-compact">
               <option value="ALL">All Balances</option>
               <option value="DUE">Has Balance Due</option>
               <option value="CLEAR">Settled (₹0)</option>
             </select>
-            <select value={stateFilter} onChange={(e) => setStateFilter(e.target.value)} className="select-compact">
+            <select id="customers-state-filter" name="state-filter" value={stateFilter} onChange={(e) => setStateFilter(e.target.value)} className="select-compact">
               <option value="ALL">All States</option>
               {states.map((st) => <option key={st} value={st}>{st}</option>)}
             </select>
-            <select value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="select-compact">
+            <select id="customers-sort-by" name="sort-by" value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="select-compact">
               <option value="name_asc">Sort: Name A–Z</option>
               <option value="due_desc">Highest Due</option>
               <option value="due_asc">Lowest Due</option>
@@ -216,23 +216,23 @@ export default function Customers() {
             </div>
             <form onSubmit={handleSubmit} className="p-5 space-y-3.5 overflow-y-auto">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Name *</label><input type="text" required value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} placeholder="e.g. Rahul Traders" className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Phone *</label><input type="text" required value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: e.target.value })} placeholder="e.g. 9876543210" className="input-light" /></div>
+                <div><label htmlFor="customers-name" className="block text-xs font-bold text-slate-600 mb-1">Name *</label><input id="customers-name" name="name" type="text" required value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} placeholder="e.g. Rahul Traders" className="input-light" /></div>
+                <div><label htmlFor="customers-phone" className="block text-xs font-bold text-slate-600 mb-1">Phone *</label><input id="customers-phone" name="phone" type="text" required value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: e.target.value })} placeholder="e.g. 9876543210" className="input-light" /></div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Email</label><input type="email" value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} placeholder="e.g. billing@company.in" className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">GSTIN <span className="text-slate-400 font-medium">(Optional)</span></label><input type="text" value={formData.gstin} onChange={(e) => setFormData({ ...formData, gstin: e.target.value.toUpperCase() })} placeholder="Optional — leave blank for Non-GST" className="input-light font-mono uppercase" /></div>
+                <div><label htmlFor="customers-email" className="block text-xs font-bold text-slate-600 mb-1">Email</label><input id="customers-email" name="email" type="email" autoComplete="email" value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} placeholder="e.g. billing@company.in" className="input-light" /></div>
+                <div><label htmlFor="customers-gstin-optional" className="block text-xs font-bold text-slate-600 mb-1">GSTIN <span className="text-slate-400 font-medium">(Optional)</span></label><input id="customers-gstin-optional" name="gstin-optional" type="text" value={formData.gstin} onChange={(e) => setFormData({ ...formData, gstin: e.target.value.toUpperCase() })} placeholder="Optional — leave blank for Non-GST" className="input-light font-mono uppercase" /></div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">City</label><input type="text" value={formData.city} onChange={(e) => setFormData({ ...formData, city: e.target.value })} placeholder="e.g. Mumbai" className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">State</label><input type="text" value={formData.state} onChange={(e) => setFormData({ ...formData, state: e.target.value })} placeholder="e.g. Maharashtra" className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Type</label><select value={formData.customerType} onChange={(e) => setFormData({ ...formData, customerType: e.target.value as any })} className="input-light"><option value="Retail">Retail</option><option value="Wholesale">Wholesale</option><option value="Distributor">Distributor</option></select></div>
+                <div><label htmlFor="customers-city" className="block text-xs font-bold text-slate-600 mb-1">City</label><input id="customers-city" name="city" type="text" value={formData.city} onChange={(e) => setFormData({ ...formData, city: e.target.value })} placeholder="e.g. Mumbai" className="input-light" /></div>
+                <div><label htmlFor="customers-state" className="block text-xs font-bold text-slate-600 mb-1">State</label><input id="customers-state" name="state" type="text" value={formData.state} onChange={(e) => setFormData({ ...formData, state: e.target.value })} placeholder="e.g. Maharashtra" className="input-light" /></div>
+                <div><label htmlFor="customers-type" className="block text-xs font-bold text-slate-600 mb-1">Type</label><select id="customers-type" name="type" value={formData.customerType} onChange={(e) => setFormData({ ...formData, customerType: e.target.value as any })} className="input-light"><option value="Retail">Retail</option><option value="Wholesale">Wholesale</option><option value="Distributor">Distributor</option></select></div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">{editingId ? 'Balance Due (₹)' : 'Opening Balance (₹)'}</label><input type="number" value={editingId ? formData.currentBalance : formData.openingBalance} onChange={(e) => editingId ? setFormData({ ...formData, currentBalance: Number(e.target.value) }) : setFormData({ ...formData, openingBalance: Number(e.target.value), currentBalance: Number(e.target.value) })} placeholder="e.g. 0" className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">PIN Code</label><input type="text" value={formData.pinCode} onChange={(e) => setFormData({ ...formData, pinCode: e.target.value })} placeholder="e.g. 400001" className="input-light" /></div>
+                <div><label htmlFor="customers-form-data-opening-balance" className="block text-xs font-bold text-slate-600 mb-1">{editingId ? 'Balance Due (₹)' : 'Opening Balance (₹)'}</label><input id="customers-form-data-opening-balance" name="form-data-opening-balance" type="number" value={editingId ? formData.currentBalance : formData.openingBalance} onChange={(e) => editingId ? setFormData({ ...formData, currentBalance: Number(e.target.value) }) : setFormData({ ...formData, openingBalance: Number(e.target.value), currentBalance: Number(e.target.value) })} placeholder="e.g. 0" className="input-light" /></div>
+                <div><label htmlFor="customers-pin-code" className="block text-xs font-bold text-slate-600 mb-1">PIN Code</label><input id="customers-pin-code" name="pin-code" type="text" value={formData.pinCode} onChange={(e) => setFormData({ ...formData, pinCode: e.target.value })} placeholder="e.g. 400001" className="input-light" /></div>
               </div>
-              <div><label className="block text-xs font-bold text-slate-600 mb-1">Address</label><textarea rows={2} value={formData.address} onChange={(e) => setFormData({ ...formData, address: e.target.value })} placeholder="Shop/Building, Street, Area..." className="input-light" /></div>
+              <div><label htmlFor="customers-address" className="block text-xs font-bold text-slate-600 mb-1">Address</label><textarea id="customers-address" name="address" rows={2} value={formData.address} onChange={(e) => setFormData({ ...formData, address: e.target.value })} placeholder="Shop/Building, Street, Area..." className="input-light" /></div>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg text-xs font-bold">Cancel</button>
                 <button type="submit" className="px-5 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-bold">{editingId ? 'Update' : 'Save Customer'}</button>

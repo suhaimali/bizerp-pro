@@ -124,23 +124,23 @@ export default function Suppliers() {
           <div className="flex flex-wrap items-center gap-2 flex-1">
             <div className="relative w-full sm:w-64">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search supplier, phone, GSTIN..." className="input-light pl-9" />
+              <input id="suppliers-search" name="search" type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search supplier, phone, GSTIN..." className="input-light pl-9" />
             </div>
-            <select value={stateFilter} onChange={(e) => setStateFilter(e.target.value)} className="select-compact">
+            <select id="suppliers-state-filter" name="state-filter" value={stateFilter} onChange={(e) => setStateFilter(e.target.value)} className="select-compact">
               <option value="ALL">All States</option>
               {states.map((st) => <option key={st} value={st}>{st}</option>)}
             </select>
-            <select value={payableFilter} onChange={(e) => setPayableFilter(e.target.value as any)} className="select-compact">
+            <select id="suppliers-payable-filter" name="payable-filter" value={payableFilter} onChange={(e) => setPayableFilter(e.target.value as any)} className="select-compact">
               <option value="ALL">All Payables</option>
               <option value="DUE">Payable Due</option>
               <option value="CLEAR">Settled (₹0)</option>
             </select>
-            <select value={gstFilter} onChange={(e) => setGstFilter(e.target.value as any)} className="select-compact">
+            <select id="suppliers-gst-filter" name="gst-filter" value={gstFilter} onChange={(e) => setGstFilter(e.target.value as any)} className="select-compact">
               <option value="ALL">All GST Status</option>
               <option value="REGISTERED">GST Registered</option>
               <option value="UNREGISTERED">Unregistered</option>
             </select>
-            <select value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="select-compact">
+            <select id="suppliers-sort-by" name="sort-by" value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="select-compact">
               <option value="name_asc">Sort: Name A–Z</option>
               <option value="due_desc">Highest Payable</option>
               <option value="due_asc">Lowest Payable</option>
@@ -204,18 +204,18 @@ export default function Suppliers() {
             </div>
             <form onSubmit={handleSubmit} className="p-5 space-y-3.5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Supplier Name *</label><input type="text" required value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} placeholder="e.g. Apex Distributors" className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Phone *</label><input type="text" required value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: e.target.value })} placeholder="e.g. 9876543210" className="input-light" /></div>
+                <div><label htmlFor="suppliers-supplier-name" className="block text-xs font-bold text-slate-600 mb-1">Supplier Name *</label><input id="suppliers-supplier-name" name="supplier-name" type="text" required value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} placeholder="e.g. Apex Distributors" className="input-light" /></div>
+                <div><label htmlFor="suppliers-phone" className="block text-xs font-bold text-slate-600 mb-1">Phone *</label><input id="suppliers-phone" name="phone" type="text" required value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: e.target.value })} placeholder="e.g. 9876543210" className="input-light" /></div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">Email</label><input type="email" value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} placeholder="e.g. sales@supplier.in" className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">GSTIN <span className="text-slate-400 font-medium">(Optional)</span></label><input type="text" value={formData.gstin} onChange={(e) => setFormData({ ...formData, gstin: e.target.value.toUpperCase() })} placeholder="Optional — leave blank for Non-GST" className="input-light font-mono uppercase" /></div>
+                <div><label htmlFor="suppliers-email" className="block text-xs font-bold text-slate-600 mb-1">Email</label><input id="suppliers-email" name="email" type="email" autoComplete="email" value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} placeholder="e.g. sales@supplier.in" className="input-light" /></div>
+                <div><label htmlFor="suppliers-gstin-optional" className="block text-xs font-bold text-slate-600 mb-1">GSTIN <span className="text-slate-400 font-medium">(Optional)</span></label><input id="suppliers-gstin-optional" name="gstin-optional" type="text" value={formData.gstin} onChange={(e) => setFormData({ ...formData, gstin: e.target.value.toUpperCase() })} placeholder="Optional — leave blank for Non-GST" className="input-light font-mono uppercase" /></div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">State</label><input type="text" value={formData.state} onChange={(e) => setFormData({ ...formData, state: e.target.value })} placeholder="e.g. Maharashtra" className="input-light" /></div>
-                <div><label className="block text-xs font-bold text-slate-600 mb-1">{editingId ? 'Payable (₹)' : 'Opening Payable (₹)'}</label><input type="number" value={editingId ? formData.currentBalance : formData.openingBalance} onChange={(e) => editingId ? setFormData({ ...formData, currentBalance: Number(e.target.value) }) : setFormData({ ...formData, openingBalance: Number(e.target.value), currentBalance: Number(e.target.value) })} placeholder="e.g. 0" className="input-light" /></div>
+                <div><label htmlFor="suppliers-state" className="block text-xs font-bold text-slate-600 mb-1">State</label><input id="suppliers-state" name="state" type="text" value={formData.state} onChange={(e) => setFormData({ ...formData, state: e.target.value })} placeholder="e.g. Maharashtra" className="input-light" /></div>
+                <div><label htmlFor="suppliers-form-data-opening-balance" className="block text-xs font-bold text-slate-600 mb-1">{editingId ? 'Payable (₹)' : 'Opening Payable (₹)'}</label><input id="suppliers-form-data-opening-balance" name="form-data-opening-balance" type="number" value={editingId ? formData.currentBalance : formData.openingBalance} onChange={(e) => editingId ? setFormData({ ...formData, currentBalance: Number(e.target.value) }) : setFormData({ ...formData, openingBalance: Number(e.target.value), currentBalance: Number(e.target.value) })} placeholder="e.g. 0" className="input-light" /></div>
               </div>
-              <div><label className="block text-xs font-bold text-slate-600 mb-1">Address</label><textarea rows={2} value={formData.address} onChange={(e) => setFormData({ ...formData, address: e.target.value })} placeholder="Plot/Office, Industrial Area, City..." className="input-light" /></div>
+              <div><label htmlFor="suppliers-address" className="block text-xs font-bold text-slate-600 mb-1">Address</label><textarea id="suppliers-address" name="address" rows={2} value={formData.address} onChange={(e) => setFormData({ ...formData, address: e.target.value })} placeholder="Plot/Office, Industrial Area, City..." className="input-light" /></div>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg text-xs font-bold">Cancel</button>
                 <button type="submit" className="px-5 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-bold">{editingId ? 'Update' : 'Save Supplier'}</button>

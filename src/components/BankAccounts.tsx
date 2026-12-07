@@ -186,6 +186,8 @@ export default function BankAccounts() {
             <div className="relative w-full sm:w-64">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
+                id="bank-accounts-search"
+                name="search"
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -206,7 +208,7 @@ export default function BankAccounts() {
                 </button>
               ))}
             </div>
-            <select value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="select-compact">
+            <select id="bank-accounts-sort-by" name="sort-by" value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="select-compact">
               <option value="bal_desc">Balance: High–Low</option>
               <option value="bal_asc">Balance: Low–High</option>
               <option value="name_asc">Name: A–Z</option>
@@ -294,12 +296,12 @@ export default function BankAccounts() {
             <form onSubmit={handleSave} className="p-5 space-y-3.5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Account Name *</label>
-                  <input type="text" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input-light" placeholder="e.g. ICICI Business Account" />
+                  <label htmlFor="bank-accounts-account-name" className="block text-xs font-bold text-slate-600 mb-1">Account Name *</label>
+                  <input id="bank-accounts-account-name" name="account-name" type="text" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="input-light" placeholder="e.g. ICICI Business Account" />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Account Type</label>
-                  <select value={form.accountType} onChange={(e) => setForm({ ...form, accountType: e.target.value as any })} className="input-light">
+                  <label htmlFor="bank-accounts-account-type" className="block text-xs font-bold text-slate-600 mb-1">Account Type</label>
+                  <select id="bank-accounts-account-type" name="account-type" value={form.accountType} onChange={(e) => setForm({ ...form, accountType: e.target.value as any })} className="input-light">
                     <option value="Cash">Cash</option>
                     <option value="Bank">Bank</option>
                     <option value="UPI">UPI</option>
@@ -309,22 +311,22 @@ export default function BankAccounts() {
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Account / UPI Number</label>
-                  <input type="text" value={form.accountNumber} onChange={(e) => setForm({ ...form, accountNumber: e.target.value })} className="input-light font-mono" placeholder={form.accountType === 'UPI' ? 'e.g. business@okhdfcbank' : 'e.g. 50200012345678'} />
+                  <label htmlFor="bank-accounts-account-upi-number" className="block text-xs font-bold text-slate-600 mb-1">Account / UPI Number</label>
+                  <input id="bank-accounts-account-upi-number" name="account-upi-number" type="text" value={form.accountNumber} onChange={(e) => setForm({ ...form, accountNumber: e.target.value })} className="input-light font-mono" placeholder={form.accountType === 'UPI' ? 'e.g. business@okhdfcbank' : 'e.g. 50200012345678'} />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Opening / Current Balance (₹) *</label>
-                  <input type="number" required value={form.balance} onChange={(e) => setForm({ ...form, balance: Number(e.target.value) })} className="input-light" placeholder="e.g. 50000" />
+                  <label htmlFor="bank-accounts-opening-current-balance" className="block text-xs font-bold text-slate-600 mb-1">Opening / Current Balance (₹) *</label>
+                  <input id="bank-accounts-opening-current-balance" name="opening-current-balance" type="number" required value={form.balance} onChange={(e) => setForm({ ...form, balance: Number(e.target.value) })} className="input-light" placeholder="e.g. 50000" />
                 </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">Bank Name</label>
-                  <input type="text" value={form.bankName} onChange={(e) => setForm({ ...form, bankName: e.target.value })} className="input-light" placeholder="e.g. HDFC Bank, ICICI Bank" />
+                  <label htmlFor="bank-accounts-bank-name" className="block text-xs font-bold text-slate-600 mb-1">Bank Name</label>
+                  <input id="bank-accounts-bank-name" name="bank-name" type="text" value={form.bankName} onChange={(e) => setForm({ ...form, bankName: e.target.value })} className="input-light" placeholder="e.g. HDFC Bank, ICICI Bank" />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-600 mb-1">IFSC Code</label>
-                  <input type="text" value={form.ifscCode} onChange={(e) => setForm({ ...form, ifscCode: e.target.value.toUpperCase() })} className="input-light font-mono uppercase" placeholder="e.g. HDFC0001234" />
+                  <label htmlFor="bank-accounts-ifsc-code" className="block text-xs font-bold text-slate-600 mb-1">IFSC Code</label>
+                  <input id="bank-accounts-ifsc-code" name="ifsc-code" type="text" value={form.ifscCode} onChange={(e) => setForm({ ...form, ifscCode: e.target.value.toUpperCase() })} className="input-light font-mono uppercase" placeholder="e.g. HDFC0001234" />
                 </div>
               </div>
               <div className="flex justify-end gap-2 pt-2">
